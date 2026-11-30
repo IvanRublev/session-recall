@@ -1,0 +1,4 @@
+# The committed fixtures are compared byte for byte; no end-of-line conversion on Windows checkouts.
+tests/fixtures/** -text
+*.sh text eol=lf
+hooks/hooks.json text eol=lf

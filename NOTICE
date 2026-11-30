@@ -1,0 +1,9 @@
+session-recall
+Copyright (c) 2026 Ivan Rublev (https://ivanrublev.com)
+
+This product includes software developed by Ivan Rublev:
+https://github.com/IvanRublev/session-recall
+
+This product includes code ported from PageIndex (MIT licence):
+Copyright (c) 2025 VectifyAI, https://github.com/VectifyAI/PageIndex
+The ported code is in src/session_recall/pageindex_tree.py.

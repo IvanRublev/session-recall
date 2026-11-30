@@ -1,0 +1,58 @@
+name: Cross-platform smoke
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            python: /usr/bin/python3
+          # The Intel macOS runner: delete this entry when GitHub retires the label.
+          - os: macos-15-intel
+            python: /usr/bin/python3
+          - os: ubuntu-24.04
+            python: python
+          - os: windows-latest
+            python: python
+    defaults:
+      run:
+        shell: bash
+    env:
+      HF_REVISION: e9b6763023c676ca8431644204f50c2b100d9aab
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        if: runner.os != 'macOS'
+        with:
+          python-version: "3.9"
+      - name: Set the timezone to Europe/Berlin (the committed mirrors carry +0200)
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 tzutil /s "W. Europe Standard Time"
+          else
+            echo "TZ=Europe/Berlin" >> "$GITHUB_ENV"
+          fi
+      - name: Restore the embedding model
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/model-cache
+          key: session-recall-model-${{ runner.os }}-${{ env.HF_REVISION }}
+      - name: Python search
+        run: ${{ matrix.python }} tests/smoke_ci.py python
+      - name: Setup indexes the fixture sessions
+        run: ${{ matrix.python }} tests/smoke_ci.py setup
+      - name: Explicit search
+        run: ${{ matrix.python }} tests/smoke_ci.py search
+      - name: Daemon, hooks and stats
+        run: ${{ matrix.python }} tests/smoke_ci.py hooks
+      - name: Fallbacks
+        run: ${{ matrix.python }} tests/smoke_ci.py fallbacks

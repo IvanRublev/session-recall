@@ -1,0 +1,24 @@
+# Todo
+
+- [x] [01](issues/01-plugin-skeleton-and-test-harness.md) Plugin skeleton and test harness
+- [x] [02](issues/02-mirror-and-tree-for-one-session.md) Mirror and tree for one session
+- [x] [03](issues/03-keyword-index-and-explicit-keyword-search.md) Keyword index and explicit keyword search
+- [x] [04](issues/04-daemon.md) Daemon
+- [x] [05](issues/05-setup.md) Setup
+- [x] [06](issues/06-vectors-on-the-go.md) Vectors on the go
+- [x] [07](issues/07-haiku-runner-and-summaries.md) Haiku runner and summaries
+- [x] [08](issues/08-full-explicit-pipeline.md) Full explicit pipeline
+- [x] [09](issues/09-recall-requests-and-wanted-map.md) Recall requests and the wanted map
+- [x] [10](issues/10-validation-set-recall-test.md) Validation-set recall test
+- [x] [11](issues/11-session-deletion-with-fork-hand-off.md) Session deletion with fork hand-off
+- [x] [12](issues/12-interactive-recall-trigger.md) Interactive recall trigger
+- [x] [13](issues/13-interactive-delivery.md) Interactive delivery
+- [x] [14](issues/14-usage-stats.md) Usage stats
+- [x] [15](issues/15-npx-skills-add-distribution.md) npx skills add distribution
+- [x] [16](issues/16-install-reachability-ci.md) Install reachability CI
+- [x] [17](issues/17-cross-platform-smoke-ci.md) Cross-platform smoke CI
+- [x] [18](issues/18-setup-usable-when-stopped-with-progress.md) Setup stays usable when stopped, and shows indexing progress
+- [x] [19](issues/19-interactive-mode-switch.md) User turns interactive recall off and on
+- [x] [20](issues/20-setup-indexes-history-on-all-cores.md) Setup indexes history on all cores; later indexing stays under 30%
+- [x] [21](issues/21-vector-search-memory-mapped.md) Vector search reads memory-mapped segments, at most about 100 MB of RAM
+- [x] [22](issues/22-status-counts-noninformative-skipped-sessions.md) Status shows how many sessions indexing skipped as noninformative

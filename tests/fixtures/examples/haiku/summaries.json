@@ -1,0 +1,152 @@
+{
+ "a0000001-0000-4000-8000-000000000000": {
+  "project": "/home/dev/lumen-cli",
+  "session_summary": "Synthetic session about lumen cli.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: Drop the \"Exit codes\" section from the lumen help screen",
+   "3": "Synthetic summary of the node that starts with: add a --quiet flag that hides progress lines",
+   "5": "Synthetic summary of the node that starts with: rename --quiet to --silent",
+   "7": "Synthetic summary of the node that starts with: write the changelog entry for this release"
+  }
+ },
+ "a0000002-0000-4000-8000-000000000000": {
+  "project": "/home/dev/outreach",
+  "session_summary": "Synthetic session about outreach copy.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: draft the intro line of the cold mail for engineering manage",
+   "3": "Synthetic summary of the node that starts with: how to say in one line that human review, not model speed, l",
+   "5": "Synthetic summary of the node that starts with: add a sentence that links Dana Whitfield's definition of dri",
+   "7": "Synthetic summary of the node that starts with: shorten the subject line to under 50 characters"
+  }
+ },
+ "a0000003-0000-4000-8000-000000000000": {
+  "project": "/home/dev/market-notes",
+  "session_summary": "Synthetic session about newsletter ranking.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: list the five biggest German newsletters about developer too",
+   "3": "Synthetic summary of the node that starts with: which of them mention drift budgeting",
+   "5": "Synthetic summary of the node that starts with: pull the contact email of each editor",
+   "7": "Synthetic summary of the node that starts with: save the list as newsletters.csv"
+  }
+ },
+ "a0000004-0000-4000-8000-000000000000": {
+  "project": "/home/dev/qa-research",
+  "session_summary": "Synthetic session about paper swap.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: can you find another paper for QA human tests, I dont like t",
+   "3": "Synthetic summary of the node that starts with: Candidates ranked? give me three",
+   "5": "Synthetic summary of the node that starts with: lets take 1",
+   "7": "Synthetic summary of the node that starts with: update"
+  }
+ },
+ "a0000005-0000-4000-8000-000000000000": {
+  "project": "/home/dev/gatekeeper",
+  "session_summary": "Synthetic session about trace judge.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: I want to see the exact prompt gatekeeper sends to the enfor",
+   "3": "Synthetic summary of the node that starts with: the trace file stays empty",
+   "5": "Synthetic summary of the node that starts with: make the dev build of the plugin load instead of the cached ",
+   "7": "Synthetic summary of the node that starts with: add that to the contributing guide"
+  }
+ },
+ "a0000006-0000-4000-8000-000000000000": {
+  "project": "/home/dev/gatekeeper-spec",
+  "session_summary": "Synthetic session about review split.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: outline the review stages",
+   "3": "Synthetic summary of the node that starts with: how did we split the review prompt into per-ticket and globa",
+   "5": "Synthetic summary of the node that starts with: who runs phase two",
+   "7": "Synthetic summary of the node that starts with: document the token budget per phase"
+  }
+ },
+ "a0000007-0000-4000-8000-000000000000": {
+  "project": "/home/dev/zerorun",
+  "session_summary": "Synthetic session about budget markers.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: run the wallclock tests",
+   "3": "Synthetic summary of the node that starts with: why were the zerorun wallclock budget markers too small in I",
+   "6": "Synthetic summary of the node that starts with: apply the fix",
+   "8": "Synthetic summary of the node that starts with: close the issue"
+  }
+ },
+ "a0000008-0000-4000-8000-000000000000": {
+  "project": "/home/dev/docs-site",
+  "session_summary": "Synthetic session about site plan.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: sketch the marketing site",
+   "3": "Synthetic summary of the node that starts with: what does the minimal site plan include?",
+   "5": "Synthetic summary of the node that starts with: add a changelog page",
+   "7": "Synthetic summary of the node that starts with: estimate the work"
+  }
+ },
+ "a0000009-0000-4000-8000-000000000000": {
+  "project": "/home/dev/market-lists",
+  "session_summary": "Synthetic session about skill catalogs.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: find catalogs that list agent skills",
+   "3": "Synthetic summary of the node that starts with: how many agent-skill catalogs did we add to skill_catalogs.c",
+   "5": "Synthetic summary of the node that starts with: dedupe by domain",
+   "7": "Synthetic summary of the node that starts with: commit the csv"
+  }
+ },
+ "a000000a-0000-4000-8000-000000000000": {
+  "project": "/home/dev/e2e-suite",
+  "session_summary": "Synthetic session about npx version.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: tests fail on CI but pass locally",
+   "3": "Synthetic summary of the node that starts with: does npx playwright download a new version or use the projec",
+   "5": "Synthetic summary of the node that starts with: pin the runner version in package.json",
+   "7": "Synthetic summary of the node that starts with: rerun CI"
+  }
+ },
+ "a000000b-0000-4000-8000-000000000000": {
+  "project": "/home/dev/scraper-lab",
+  "session_summary": "Synthetic session about old mac.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: the browser driver crashes at start on this Mac",
+   "3": "Synthetic summary of the node that starts with: try an older release",
+   "5": "Synthetic summary of the node that starts with: how did we get automation running on the old machine? browse",
+   "7": "Synthetic summary of the node that starts with: document the workaround"
+  }
+ },
+ "a000000c-0000-4000-8000-000000000000": {
+  "project": "/home/dev/fleet-tools",
+  "session_summary": "Synthetic session about todo format.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: what format does the fleet runner expect in todo.md",
+   "3": "Synthetic summary of the node that starts with: add the ID column to our todo",
+   "5": "Synthetic summary of the node that starts with: validate the file",
+   "7": "Synthetic summary of the node that starts with: commit"
+  }
+ },
+ "a000000d-0000-4000-8000-000000000000": {
+  "project": "/home/dev/expose-lab",
+  "session_summary": "Synthetic session about extraction eval.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: compare the two extraction libraries on the Expos\u00e9 test set",
+   "3": "Synthetic summary of the node that starts with: how many false facts did langx return compared to parsewell ",
+   "5": "Synthetic summary of the node that starts with: how to filter wrong values out of an LLM's extraction result",
+   "7": "Synthetic summary of the node that starts with: implement the span check"
+  }
+ },
+ "a000000e-0000-4000-8000-000000000000": {
+  "project": "/home/dev/docs-site",
+  "session_summary": "Synthetic session about license files.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: what is in the site root",
+   "3": "Synthetic summary of the node that starts with: why are there LICENSE-*.txt files in the site root?",
+   "5": "Synthetic summary of the node that starts with: can we move them into a folder",
+   "7": "Synthetic summary of the node that starts with: update the footer link"
+  }
+ },
+ "a000000f-0000-4000-8000-000000000000": {
+  "project": "/home/dev/hackathon",
+  "session_summary": "Synthetic session about grill sim.",
+  "nodes": {
+   "1": "Synthetic summary of the node that starts with: start the grill-and-map simulation with the first interviewe",
+   "3": "Synthetic summary of the node that starts with: 1. a definition may repeat a rule, so the duplication is all",
+   "5": "Synthetic summary of the node that starts with: update the judge checklist",
+   "7": "Synthetic summary of the node that starts with: end the session"
+  }
+ }
+}
