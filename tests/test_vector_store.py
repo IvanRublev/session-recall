@@ -15,7 +15,7 @@ harness.use_fastembed()
 import numpy  # noqa: E402
 
 from session_recall import indexer, search, vectors  # noqa: E402
-from test_mirror_index import reply, user  # noqa: E402
+from test_mirror_index import user  # noqa: E402
 
 
 def now_ts(minutes=0):
@@ -360,7 +360,7 @@ class FusionTest(StoreCase):
         both = self.make("both", ["flange handler", "other"])
         self.give_vectors(both, [unit(0)])
         indexer.index_session("both", force=True)
-        keyword_only = self.make("kw", ["flange handler", "other"])
+        self.make("kw", ["flange handler", "other"])
         vector_only = self.make("vec", ["unrelated", "other"])
         self.give_vectors(vector_only, [unit(0)])
         indexer.index_session("vec", force=True)

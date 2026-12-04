@@ -39,7 +39,7 @@ class ChunkTest(unittest.TestCase):
         sizes = [count(chunk) for _, chunk in found]
         self.assertEqual(sizes[0], 512)
         self.assertTrue(all(size <= 512 for size in sizes))
-        for (start, chunk), (next_start, next_chunk) in zip(found, found[1:]):
+        for (start, chunk), (next_start, _next_chunk) in zip(found, found[1:]):
             self.assertEqual(text[start:start + len(chunk)], chunk)
             shared = text[next_start:start + len(chunk)]  # what the two chunks have in common
             self.assertEqual(count(shared), 64)

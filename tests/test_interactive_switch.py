@@ -8,7 +8,7 @@ from unittest import mock
 
 import harness
 from test_daemon import wait_for
-from test_delivery import DeliveryCase, PRE, RESULT
+from test_delivery import DeliveryCase, RESULT
 from test_interactive import ASK
 from test_usage import ledger
 from test_vector_daemon import FAKE

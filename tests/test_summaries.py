@@ -241,8 +241,8 @@ class FailureTest(SummaryCase):
             self.write(session, self.talk(["alpha prompt " + session, "beta prompt"], sid=session))
             self.start()
             self.stop(session)
-            wait_for(lambda: len(self.env.fake_claude.calls()) == before + 2)
-            wait_for(lambda: self.meta(session).get("summary_failed"))
+            wait_for(lambda: len(self.env.fake_claude.calls()) == before + 2)  # noqa: B023 (runs within this iteration)
+            wait_for(lambda: self.meta(session).get("summary_failed"))  # noqa: B023
             self.assertFalse(self.summarized(session))
             self.assertEqual([n for n in self.tree(session)["structure"] if "summary" in n], [])
 

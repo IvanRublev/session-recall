@@ -8,7 +8,6 @@ import tempfile
 import threading
 import types
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from harness import REPO  # noqa: F401  (puts src on sys.path)

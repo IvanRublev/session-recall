@@ -1,10 +1,8 @@
 import json
-import os
 import shutil
 import sys
 import time
 import unittest
-from pathlib import Path
 
 from harness import REPO, Env
 
@@ -135,7 +133,7 @@ class TreeTest(IndexCase):
         self.assertEqual(self.titles("s1"), ["\\# not a heading", "next", "last"])
         mirror = self.session("s1", "mirror.md")
         self.assertIn("\\# Big", mirror)
-        self.assertEqual(sum(1 for l in mirror.splitlines() if l.startswith("# ")), 3)
+        self.assertEqual(sum(1 for ln in mirror.splitlines() if ln.startswith("# ")), 3)
 
     def test_every_mirror_range_maps_to_its_jsonl_range(self):
         sid = "a0000001-0000-4000-8000-000000000000"

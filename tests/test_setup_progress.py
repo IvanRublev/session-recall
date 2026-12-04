@@ -4,7 +4,6 @@ import os
 import re
 import shlex
 import subprocess
-import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -177,14 +176,14 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(self.read(), ["Step 2/5: download embedding model", "", "Step 3/5: raise retention", "", "Step 4/5: add hooks"])
 
     def test_it_continues_the_lines_setup_sh_wrote(self):
-        self.path.write_text("Step 1/5: build Python 3.9 venv\n\n1/5 ━╸ 5% · numpy package\n")  # a dependency bar line is dropped
+        self.path.write_text("Step 1/5: build Python venv\n\n1/5 ━╸ 5% · numpy package\n")  # a dependency bar line is dropped
         setup.Status(str(self.path)).step("Step 2/5: download embedding model")
-        self.assertEqual(self.read(), ["Step 1/5: build Python 3.9 venv", "", "Step 2/5: download embedding model"])
+        self.assertEqual(self.read(), ["Step 1/5: build Python venv", "", "Step 2/5: download embedding model"])
 
     def test_a_progress_line_names_the_step_that_wrote_the_last_step_line_even_after_a_restart_of_the_writer(self):
-        self.path.write_text("Step 1/5: build Python 3.9 venv\n")
+        self.path.write_text("Step 1/5: build Python venv\n")
         setup.Status(str(self.path)).progress("━╸ 5% · numpy package")
-        self.assertEqual(self.read(), ["Step 1/5: build Python 3.9 venv", "", "1/5 ━╸ 5% · numpy package"])
+        self.assertEqual(self.read(), ["Step 1/5: build Python venv", "", "1/5 ━╸ 5% · numpy package"])
 
     def test_with_no_path_it_writes_nothing(self):
         status = setup.Status()

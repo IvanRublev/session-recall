@@ -2,7 +2,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -104,7 +103,7 @@ class RankTest(SearchCase):
     def test_prints_top_10_with_date_project_first_prompt_and_score(self):
         for i in range(12):
             self.make("s%02d" % i, ["quartz widget notes", "more"], project="-proj-x")
-        lines = [l for l in self.search("quartz").splitlines() if l.strip()]
+        lines = [ln for ln in self.search("quartz").splitlines() if ln.strip()]
         self.assertEqual(len(lines), 11)  # the fake claude has no canned answer: the Haiku stage ends with its failure
         self.assertTrue(lines.pop().startswith("session-recall: claude"))
         self.assertRegex(lines[0], r"^1\. \d{4}-\d{2}-\d{2}  -proj-x  quartz widget notes  0\.0\d{3}  \[s\d\d\]$")
@@ -181,7 +180,9 @@ class IndexCommandTest(SearchCase):
         self.check("6m", {"a": 150, "b": 220}, ["a"])
 
     def test_month(self):
-        stamp = lambda y, m, d: datetime(y, m, d, 12).timestamp()
+        def stamp(y, m, d):
+            return datetime(y, m, d, 12).timestamp()
+
         for sid, when in {"a": stamp(2026, 3, 15), "b": stamp(2026, 2, 15), "c": stamp(2026, 4, 15)}.items():
             self.file(sid, when)
         self.run_index("2026-03")

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 import test_mirror_index as base
-from harness import REPO, Env
+from harness import REPO
 
 try:
     import numpy

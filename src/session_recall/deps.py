@@ -10,7 +10,7 @@ import time
 
 from .progress import Status, bar, left
 
-EXPECTED = 41  # the packages pip resolves for requirements.txt on Python 3.9 (design section 8.2); together they take 90% of the bar
+EXPECTED = 41  # the packages pip resolves for requirements.txt on Python 3.9 (design section 8.2; a newer Python resolves fewer); together they take 90% of the bar
 PACKAGES_SHARE = 0.9  # the last 10% is left for pip to finish; 100% shows when pip exits 0
 SEEN = re.compile(r"^(?:Collecting |Requirement already satisfied: |Processing (?:\S*/)?)([A-Za-z0-9._-]+?)(?:-\d\S*\.whl)?(?:[=<>!~ \[(;]|$)")
 

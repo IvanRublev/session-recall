@@ -11,7 +11,7 @@ from harness import REPO
 from test_daemon import wait_for
 from test_delivery import PRE, DeliveryCase, context
 from test_interactive import ASK
-from test_setup_e2e import SetupCase, python39, summary
+from test_setup_e2e import SetupCase, usable_python, summary
 from test_vector_daemon import FAKE
 from test_wanted import NODES, picks
 
@@ -160,7 +160,7 @@ class SetupWithoutPluginTest(SkillsInstallCase):
         self.assertNotIn("hooks", json.loads((self.env.claude_dir / "settings.json").read_text()))
 
 
-@unittest.skipUnless(python39(), "needs a Python 3.9")
+@unittest.skipUnless(usable_python(), "needs a Python 3.9 or newer")
 class WrittenHooksTest(DeliveryCase):
     """Interactive recall and delivery through the hooks that setup wrote into settings.json."""
 

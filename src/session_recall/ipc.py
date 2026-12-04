@@ -78,7 +78,7 @@ def _connect(timeout):
         conn.connect(str(path))
         return conn, None
     except (ValueError, KeyError) as e:
-        raise ConnectionError("unusable daemon.json: %s" % e)
+        raise ConnectionError("unusable daemon.json: %s" % e) from e
 
 
 def stream(op, timeout=5, **args):
@@ -101,7 +101,7 @@ def stream(op, timeout=5, **args):
 def call(op, timeout=5, **args):
     """Sends one request and returns the last reply dict. Raises OSError when no daemon answers."""
     reply = None
-    for reply in stream(op, timeout, **args):
+    for reply in stream(op, timeout, **args):  # noqa: B007 (keeps the last reply)
         pass
     return reply
 

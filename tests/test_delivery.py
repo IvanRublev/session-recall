@@ -1,7 +1,6 @@
 """Interactive delivery: the pending result reaches Claude through PreToolUse, Stop or the next prompt (ticket 13)."""
 import json
 import os
-import subprocess
 import threading
 import time
 import unittest

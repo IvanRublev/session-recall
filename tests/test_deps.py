@@ -1,5 +1,4 @@
 """The dependency install's progress: one line per package, each package an equal part of the bar."""
-import os
 import re
 import sys
 import tempfile
@@ -27,7 +26,7 @@ class InstallTest(unittest.TestCase):
         self.lines = []
 
     def run_install(self, command=FAKE_PIP, expected=4):
-        (self.dir / "status").write_text("Step 1/5: build Python 3.9 venv\n")
+        (self.dir / "status").write_text("Step 1/5: build Python venv\n")
         status = Status(str(self.dir / "status"))
         code = deps.install("req.txt", str(self.dir / "pip.log"), self.lines.append, status, command=command, expected=expected)
         return code, status
@@ -49,7 +48,7 @@ class InstallTest(unittest.TestCase):
     def test_the_whole_pip_output_goes_to_the_log_and_only_the_last_bar_line_to_the_status_file(self):
         _, status = self.run_install()
         self.assertIn("Installing collected packages", (self.dir / "pip.log").read_text())
-        self.assertEqual((self.dir / "status").read_text(), "Step 1/5: build Python 3.9 venv\n\n1/5 " + self.lines[-1] + "\n")
+        self.assertEqual((self.dir / "status").read_text(), "Step 1/5: build Python venv\n\n1/5 " + self.lines[-1] + "\n")
 
     def test_a_failed_pip_returns_its_code_and_prints_no_100_percent(self):
         failing = [sys.executable, "-c", "print('Collecting numpy==1.0'); raise SystemExit(3)"]

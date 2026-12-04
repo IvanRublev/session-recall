@@ -2,7 +2,6 @@
 
 Run from the repository root: python3 tests/make_example_vectors.py
 """
-import json
 import os
 import shutil
 import sys

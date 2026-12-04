@@ -168,7 +168,7 @@ class SessionLevelTest(ExplicitCase):
         self.fake.can(picks(), match=SESSIONS)
         out = self.run_search("quartz")
         self.assertEqual(len(self.bodies()), 2)  # the empty reply has no known id: retried once
-        self.assertEqual(len([l for l in out.splitlines() if l.endswith("]")]), 5)
+        self.assertEqual(len([ln for ln in out.splitlines() if ln.endswith("]")]), 5)
         self.assertNotIn("historical context", out)
         self.assertIn("no sessions", out)
 
@@ -248,7 +248,7 @@ class FailureTest(ExplicitCase):
         self.fake.can(picks("s0n0"), match=NODES)
 
     def top_10(self, out):
-        self.assertEqual(len([l for l in out.splitlines() if re.search(r"\[c\d\]$", l)]), 5)
+        self.assertEqual(len([ln for ln in out.splitlines() if re.search(r"\[c\d\]$", ln)]), 5)
 
     def test_an_expired_login_prints_the_top_10_then_the_fix(self):
         self.fake.fail("login")
@@ -288,7 +288,7 @@ class FailureTest(ExplicitCase):
                                 stderr=subprocess.PIPE, text=True, env=self.env.env(**base.TZ))
         self.addCleanup(proc.kill)
         header = [proc.stdout.readline() for _ in range(5)]
-        self.assertTrue(all(re.search(r"\[c\d\]$", l.strip()) for l in header), header)
+        self.assertTrue(all(re.search(r"\[c\d\]$", ln.strip()) for ln in header), header)
         self.assertLess(time.time(), reset)
         self.assertIsNone(proc.poll())
         wait_for(lambda: self.fake.calls())

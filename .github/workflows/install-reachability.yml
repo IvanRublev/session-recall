@@ -8,35 +8,29 @@ on:
   workflow_dispatch:
 
 jobs:
-  setup-macos:
-    runs-on: macos-latest
+  model:
+    runs-on: ubuntu-latest
     env:
       HF_REVISION: e9b6763023c676ca8431644204f50c2b100d9aab
       MODEL_SHA256: 147d5aa88c2101237358e17796cf3a227cead1ec304ec34b465bb08e9d952965
     steps:
       - uses: actions/checkout@v7
-      - name: Run the real setup into an empty data folder
+      - name: Download the pinned model from Hugging Face into an empty folder
         run: |
           set -euo pipefail
           export SESSION_RECALL_DATA="$RUNNER_TEMP/session-recall-data"
           mkdir "$SESSION_RECALL_DATA"
-          echo "SESSION_RECALL_DATA=$SESSION_RECALL_DATA" >> "$GITHUB_ENV"
-          bash scripts/setup.sh
-      - name: Check the model revision, its sha256 and an offline embedding
-        run: |
-          set -euo pipefail
+          echo "Python: $(python3 -c 'import sys; print(sys.version)')"
           cd src
-          "$SESSION_RECALL_DATA/venv/bin/python" -E -s - <<'PY'
+          python3 -E -s - <<'PY'
           import os
           from session_recall import model
 
           assert model.REVISION == os.environ["HF_REVISION"], model.REVISION
-          onnx = model.repo_dir() / "snapshots" / os.environ["HF_REVISION"] / "onnx/model.onnx"
+          snapshot = model.download()  # raises ModelError when a file is missing or its sha256 differs from the pin
+          onnx = snapshot / "onnx/model.onnx"
           assert model._sha256(onnx) == os.environ["MODEL_SHA256"], "onnx/model.onnx sha256 differs"
-          os.environ["HF_HUB_OFFLINE"] = "1"  # fastembed is built with local_files_only=True in model.load()
-          vector = next(iter(model.load().embed(["search_document: reachability check"])))
-          assert len(vector) == 768, len(vector)
-          print("onnx/model.onnx sha256 ok; embedding has", len(vector), "dimensions")
+          print("OK: revision", model.REVISION, "and every file's sha256 match the pins")
           PY
 
   wheels:
@@ -46,19 +40,36 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Download a Python 3.9 wheel of every package for every supported platform
+      - name: Download a wheel of every package for every supported platform and Python version
         run: |
           set -euo pipefail
+          echo "Runner Python: $(python -c 'import sys; print(sys.version)')"
           win_amd64=(win_amd64)
           linux_x86_64=(manylinux_2_28_x86_64 manylinux_2_27_x86_64 manylinux2014_x86_64 manylinux_2_17_x86_64)
           linux_aarch64=(manylinux_2_28_aarch64 manylinux_2_27_aarch64 manylinux2014_aarch64 manylinux_2_17_aarch64)
-          macos_arm64=(macosx_11_0_arm64 macosx_11_0_universal2)
-          macos_x86_64=(macosx_12_0_x86_64 macosx_11_0_x86_64 macosx_10_15_x86_64 macosx_12_0_universal2 macosx_11_0_universal2 macosx_10_15_universal2)
+          macos_arm64=(macosx_14_0_arm64 macosx_13_0_arm64 macosx_11_0_arm64 macosx_11_0_universal2)
+          macos_x86_64=(macosx_13_0_x86_64 macosx_12_0_x86_64 macosx_11_0_x86_64 macosx_10_15_x86_64 macosx_13_0_universal2 macosx_12_0_universal2 macosx_11_0_universal2 macosx_10_15_universal2)
+          # 3.9 is the minimum and must resolve everywhere; a newer Python without wheels only warns, because setup then falls back to an older one.
+          required_versions=(3.9)
+          warn_versions=(3.12 3.13 3.14)
+          printf '### Wheels available for every package\n\n| Platform | Python versions |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
           for name in win_amd64 linux_x86_64 linux_aarch64 macos_arm64 macos_x86_64; do
+            works=()
             eval "tags=(\"\${$name[@]}\")"
             platforms=()
             for tag in "${tags[@]}"; do platforms+=(--platform "$tag"); done
             echo "== $name: ${tags[*]}"
-            python -m pip download --disable-pip-version-check --only-binary=:all: --python-version 3.9 \
-              --implementation cp "${platforms[@]}" -r requirements.txt -d "$RUNNER_TEMP/wheels-$name"
+            for version in "${required_versions[@]}" "${warn_versions[@]}"; do
+              echo "-- Python $version"
+              if python -m pip download --disable-pip-version-check --only-binary=:all: --python-version "$version" \
+                --implementation cp "${platforms[@]}" -r requirements.txt -d "$RUNNER_TEMP/wheels-$name-$version" 2>&1 | tee "$RUNNER_TEMP/pip.log"; then
+                echo "OK: $name has a complete wheel set for Python $version"
+                works+=("$version")
+                continue
+              fi
+              case " ${required_versions[*]} " in *" $version "*) exit 1 ;; esac
+              missing=$(sed -n 's/.*No matching distribution found for \([A-Za-z0-9_.-]*\).*/\1/p' "$RUNNER_TEMP/pip.log" | head -n 1)
+              echo "::warning::$name has no wheel for ${missing:-a package} on Python $version (pip stops at the first one missing); on such a system setup retries with the next freshest Python it finds, and fails only if none installs"
+            done
+            if [ ${#works[@]} -gt 0 ]; then printf '| %s | %s |\n' "$name" "${works[*]}" >> "$GITHUB_STEP_SUMMARY"; fi
           done

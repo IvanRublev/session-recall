@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 import unittest
 
 from unittest import mock

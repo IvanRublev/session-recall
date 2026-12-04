@@ -21,16 +21,18 @@ from test_daemon import wait_for
 from test_setup_model import CONTENTS, Server, manifest
 
 
-def python39():
+def usable_python():
+    """An interpreter setup accepts: Python 3.9 or newer."""
     for candidate in (sys.executable, "/usr/bin/python3", "/usr/local/bin/python3", shutil.which("python3.9")):
-        if candidate and subprocess.run([candidate, "-c", "import sys; sys.exit(sys.version_info[:2] != (3, 9))"]).returncode == 0:
+        if candidate and subprocess.run([candidate, "-c", "import sys; sys.exit(sys.version_info[:2] < (3, 9))"]).returncode == 0:
             return candidate
     return None
 
 
 def wheels(py):
-    """tantivy's wheel, downloaded once per machine, so pip needs no index."""
-    folder = Path(tempfile.gettempdir()) / "session-recall-test-wheels-tantivy-0.25.1"
+    """tantivy's wheel for `py`, downloaded once per machine and Python version, so pip needs no index."""
+    tag = subprocess.run([py, "-c", "import sys; print('%d%d' % sys.version_info[:2])"], capture_output=True, text=True, check=True).stdout.strip()
+    folder = Path(tempfile.gettempdir()) / ("session-recall-test-wheels-tantivy-0.25.1-py" + tag)
     if not list(folder.glob("tantivy-*.whl")):
         subprocess.run([py, "-m", "pip", "download", "-q", "--only-binary=:all:", "-d", str(folder), "tantivy==0.25.1"], check=True)
     return folder
@@ -54,12 +56,12 @@ def start(env, extra):
     raise AssertionError("setup ended before the first progress line:\n" + seen)
 
 
-@unittest.skipUnless(python39(), "needs a Python 3.9")
+@unittest.skipUnless(usable_python(), "needs a Python 3.9 or newer")
 class SetupCase(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.addCleanup(self.env.close)
-        self.py = python39()
+        self.py = usable_python()
         self.server = Server(dict(CONTENTS))
         self.addCleanup(self.server.close)
         folder = Path(self.env.data.parent)
@@ -97,7 +99,7 @@ class FullRunTest(SetupCase):
         out = self.setup_run()
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         text = out.stdout
-        self.assertRegex(text, r"Python 3\.9")
+        self.assertRegex(text, r"Using Python \d+\.\d+: \S*python")
         self.assertIn("tantivy==0.25.1", text)
         self.assertIn("Model source", text)
         self.assertIn("sha256 ok", text)
@@ -144,7 +146,7 @@ class FullRunTest(SetupCase):
         self.assertEqual(events, ["progress update"] * 2)
         short = status.read_text().splitlines()
         self.assertEqual([ln for ln in short if ln.startswith("Step ")],
-                         ["Step 1/5: build Python 3.9 venv", "Step 2/5: download embedding model", "Step 3/5: raise retention", "Step 4/5: add hooks",
+                         ["Step 1/5: build Python venv", "Step 2/5: download embedding model", "Step 3/5: raise retention", "Step 4/5: add hooks",
                           "Step 5/5: index sessions by keyword"])
         self.assertTrue(short[-1].startswith("Setup finished."), short)
         self.assertRegex(log.read_text(), r"(?m)^━*╸─* \d+% · tantivy package")  # the dependency bar, from the log
@@ -155,7 +157,7 @@ class FullRunTest(SetupCase):
             self.assertNotIn(detail, "\n".join(short))
             self.assertIn(detail, log.read_text())
         text = "\n".join(lines)
-        self.assertEqual(lines[0], "Step 1/5: build Python 3.9 venv")
+        self.assertEqual(lines[0], "Step 1/5: build Python venv")
         marks = [r"^Step 1/5", r"^Step 2/5", r"^Model source", r"^━*╸─* 100% · \d+/\d+ MB", r"^Step 3/5", r"^Step 4/5", r"^Step 5/5",
                  r"^Now the plugin indexes the previous 230 sessions", r"^Stop whenever", r"━*╸─* 100% · 230/230 sessions",
                  r"^Setup finished\. Search your earlier sessions now, for example: /session-recall \S+"]
@@ -186,7 +188,7 @@ class FullRunTest(SetupCase):
 
     def test_a_rerun_skips_every_step_already_done(self):
         self.sessions(12)
-        first = self.setup_run()
+        self.setup_run()
         requests = len(self.server.requests)
         finished = (self.env.data / "setup.json").read_text()
         second = self.setup_run()
@@ -313,6 +315,74 @@ class FullRunTest(SetupCase):
         self.assertEqual(self.status(), NOTICE)
 
 
+class FallbackTest(SetupCase):
+    """The freshest Python whose pip install fails gives way to the next one (design section 8, Python)."""
+
+    def broken(self, folder, name, minor, log="ERROR: No matching distribution found for onnxruntime==1.20.1"):
+        """A python 3.<minor> whose venv passes everything except `session_recall.deps`, which fails with `log`."""
+        path = Path(folder) / name
+        path.write_text("#!/bin/sh\n"
+                        'case "$*" in *sys.exit*) echo 3.%s; exit 0;; esac\n'
+                        '"%s" "$@" || exit $?\n'
+                        "for dir; do :; done\n"
+                        'mv "$dir/bin/python" "$dir/bin/real-python"\n'
+                        "cat > \"$dir/bin/python\" <<'EOF'\n#!/bin/sh\n"
+                        'case "$*" in *session_recall.deps*) for pip_log; do :; done; echo "%s" > "$pip_log"; exit 1;; esac\n'
+                        'exec "$(dirname "$0")/real-python" "$@"\nEOF\n'
+                        'chmod 755 "$dir/bin/python"\n' % (minor, self.py, log))
+        path.chmod(0o755)
+        return path
+
+    def real(self, folder):
+        path = Path(folder) / "python3"  # a wrapper: the real interpreter's own folder need not pass the trust check
+        path.write_text('#!/bin/sh\nexec "%s" "$@"\n' % self.py)
+        path.chmod(0o755)
+
+    def run_with(self, folder, system="linux"):
+        return self.setup_run(SESSION_RECALL_PYTHON=None, SESSION_RECALL_FIXED_PATHS="/nonexistent/python3", SR_PATH=str(folder), SR_SYSTEM=system)
+
+    def folder(self):
+        folder = self.env.data.parent / "pythons"
+        folder.mkdir()
+        return folder
+
+    def test_when_the_freshest_python_fails_pip_setup_builds_the_venv_with_the_next_one(self):
+        self.sessions(3)
+        folder = self.folder()
+        self.broken(folder, "python3.99", "99")
+        self.real(folder)
+        out = self.run_with(folder)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("Using Python 3.99: %s/python3.99" % folder, out.stdout)
+        self.assertIn("Python 3.99 has no onnxruntime wheel for Linux", out.stdout)
+        self.assertIn("No matching distribution found for onnxruntime", out.stdout)  # the pip log tail
+        self.assertRegex(out.stdout, r"Trying Python \d+\.\d+: %s/python3" % re.escape(str(folder)))
+        self.assertFalse((self.env.data / "venv" / "bin" / "real-python").exists())
+        self.assertIn("Setup finished", out.stdout)
+
+    def test_when_every_python_fails_pip_setup_stops_and_names_the_cause(self):
+        folder = self.folder()
+        self.broken(folder, "python3.99", "99")
+        self.broken(folder, "python3.98", "98")
+        out = self.run_with(folder, "darwin")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertRegex(out.stdout, r"Python 3\.99 has no onnxruntime wheel for (Intel|Apple Silicon) macOS\. "
+                                     r"Install the Command Line Tools \(`xcode-select --install`\) or Python 3\.98 or older\.")
+        self.assertIn("Python 3.98 has no onnxruntime wheel", out.stdout)
+        self.assertIn("No matching distribution found for onnxruntime", out.stdout)
+        self.assertFalse((self.env.data / "setup.json").exists())
+        self.assertIn(NOTICE, self.env.run_hook("SessionStart").stdout)
+
+    def test_the_wording_follows_what_failed(self):
+        folder = self.folder()
+        self.broken(folder, "python3.99", "99", log="ERROR: Could not install packages due to an OSError")
+        out = self.run_with(folder)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("pip failed on Python 3.99", out.stdout)
+        self.assertNotIn("wheel for", out.stdout)
+        self.assertIn("Could not install packages due to an OSError", out.stdout)
+
+
 class NoPythonTest(SetupCase):
     def test_it_lists_each_candidate_with_its_rejection_and_the_fix_then_stops(self):
         planted = self.env.data.parent / "planted"
@@ -325,7 +395,7 @@ class NoPythonTest(SetupCase):
         text = out.stdout
         self.assertIn("rejected %s/python3: not in a trusted location" % planted, text)
         self.assertIn("rejected /nonexistent/python3: not an executable, non-empty file", text)
-        self.assertIn("SESSION_RECALL_PYTHON=/path/to/python3.9", text)
+        self.assertIn("SESSION_RECALL_PYTHON=/path/to/python3", text)
         self.assertFalse((self.env.data / "setup.json").exists())
         self.assertFalse((self.env.data / "venv").exists())
         self.assertIn(NOTICE, self.env.run_hook("SessionStart").stdout)
@@ -341,12 +411,12 @@ class NoPythonTest(SetupCase):
             out = self.setup_run(SESSION_RECALL_PYTHON=None, SESSION_RECALL_FIXED_PATHS="/nonexistent/python3",
                                  SR_PATH="/nonexistent-bin", SR_SYSTEM=system, PATH=path)
             self.assertIn(want, out.stdout, system)
-            self.assertIn("SESSION_RECALL_PYTHON=/path/to/python3.9", out.stdout)
+            self.assertIn("SESSION_RECALL_PYTHON=/path/to/python3", out.stdout)
             self.assertNotEqual(out.returncode, 0)
 
     def test_a_failing_override_prints_the_ignoring_line(self):
         out = self.setup_run(SESSION_RECALL_PYTHON="/nonexistent/../python3")
-        self.assertIn("SESSION_RECALL_PYTHON=/nonexistent/../python3 is not Python 3.9, ignoring it", out.stdout)
+        self.assertIn("SESSION_RECALL_PYTHON=/nonexistent/../python3 is not Python 3.9 or newer, ignoring it", out.stdout)
 
 
 if __name__ == "__main__":

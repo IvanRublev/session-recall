@@ -3,7 +3,6 @@ import json
 import os
 import re
 import threading
-import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -86,7 +85,9 @@ class RecallRequestTest(WantedCase):
 class RankTest(unittest.TestCase):
     def test_a_5_year_old_session_ranked_first_in_both_lists_falls_between_yesterdays_29th_and_31st(self):
         now = datetime.now(timezone.utc)
-        stamp = lambda days: (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        def stamp(days):
+            return (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
         metas = {"ancient": {"last_prompt_time": stamp(5 * 365), "project": "p"}}
         metas.update({"y%02d" % n: {"last_prompt_time": stamp(1), "project": "p"} for n in range(1, 61)})
         order = ["ancient"] + ["y%02d" % n for n in range(1, 61)]  # one shared order for both lists: ancient first

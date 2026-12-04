@@ -19,7 +19,7 @@ class SmokeWorkflowTest(unittest.TestCase):
         self.assertRegex(on, r"workflow_dispatch:")
 
     def test_runs_on_both_macos_architectures_linux_and_windows(self):
-        for label in ["macos-latest", "macos-15-intel", "ubuntu-24.04", "windows-latest"]:
+        for label in ["macos-latest", "macos-15-intel", "ubuntu-24.04", "ubuntu-latest", "windows-latest"]:
             self.assertRegex(self.text, r"- os: %s\n" % label)
 
     def test_every_step_runs_in_bash_so_windows_uses_git_bash(self):
@@ -27,10 +27,14 @@ class SmokeWorkflowTest(unittest.TestCase):
         self.assertNotIn("shell: pwsh", self.text)
         self.assertNotIn("shell: cmd", self.text)
 
-    def test_macos_uses_the_system_python_and_the_others_get_3_9_from_setup_python(self):
+    def test_macos_and_ubuntu_latest_use_the_system_python_and_the_others_get_3_9_from_setup_python(self):
         self.assertRegex(self.text, r"os: macos-latest\n\s+python: /usr/bin/python3\n")
         self.assertRegex(self.text, r"os: macos-15-intel\n\s+python: /usr/bin/python3\n")
-        self.assertRegex(self.text, r"if: runner\.os != 'macOS'\n\s+with:\s*\n\s+python-version: \"3\.9\"")
+        self.assertRegex(self.text, r"os: ubuntu-latest\n\s+python: python3\n\s+setup_python: false\n")
+        self.assertRegex(self.text, r"os: ubuntu-24\.04\n\s+python: python\n")
+        self.assertRegex(self.text, r"os: windows-latest\n\s+python: python\n")
+        self.assertRegex(self.text, r"if: matrix\.setup_python != false\n\s+with:\s*\n\s+python-version: \"3\.9\"")
+        self.assertNotIn("runner.os != 'macOS'", self.text)
         self.assertIn("actions/setup-python@", self.text)
 
     def test_the_model_comes_from_a_cache_keyed_on_the_pinned_revision(self):

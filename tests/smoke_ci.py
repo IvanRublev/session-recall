@@ -3,7 +3,7 @@
 Usage: python tests/smoke_ci.py python|setup|search|hooks|fallbacks, in that order (`fallbacks` also runs alone).
 The script calls the wrappers and skill commands the way Claude Code does, with the stdin JSON and the environment it
 passes; the leg from Claude Code to the hook command is not tested. Haiku goes to the fake `claude` of tests/fake_claude.py,
-installed as a console script so that it is an executable on every system. Stdlib only: it runs on the runner's Python 3.9.
+installed as a console script so that it is an executable on every system. Stdlib only: it runs on the runner's Python (3.9 or newer).
 """
 
 import json
@@ -18,6 +18,9 @@ import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+
+for stream in (sys.stdout, sys.stderr):  # setup prints the progress bar; a Windows pipe defaults to cp1252
+    stream.reconfigure(encoding="utf-8", errors="replace")
 
 REPO = Path(__file__).resolve().parent.parent
 EXAMPLES = REPO / "tests" / "fixtures" / "smoke"
@@ -146,18 +149,28 @@ def check_timezone():
 
 
 def phase_python():
+    """Scenarios of the Python search (find_python.sh), run on the real runner Python.
+    - The runner's timezone is Europe/Berlin. Catches: mirror comparisons failing later with an hour's offset. How: UTC offsets of a July and a January date.
+    - The search finds a Python 3.9 or newer; on Windows the setup-python entry of RUNNER_TOOL_CACHE is among the candidates (the freshest may be another, such as the `py` launcher's). Catches: an image whose Python the probe or the trust check rejects, so setup could never start. How: source the script, run sr_find_python, read the probe's version.
+    - A path with a `..` component is rejected. Catches: a candidate that escapes the trusted folders. How: the found interpreter, spelled through `<dir>/../<dir>/`.
+    - A python3 in a group-writable folder is rejected, the same file in a closed folder is not (POSIX). Catches: running a planted interpreter. How: a wrapper script in a temp folder, chmod 775 then 755.
+    - SESSION_RECALL_PYTHON naming a failing interpreter is ignored. Catches: a bad override blocking setup. How: an override that exits 1; the ignoring line is printed and the normal search result is returned.
+    """
     check_timezone()
     found = sr('sr_find_python || { sr_print_tried all; exit 1; }\n'
                'printf "%s\\n" "${SR_PY[0]}"\n'
-               'sr_probe "${SR_PY[@]}" && echo is-3.9\n'
+               'sr_probe "${SR_PY[@]}" && echo "is-$SR_OUTPUT"\n'
                'if [ -n "${RUNNER_TOOL_CACHE:-}" ] && [ "$(sr_system)" = windows ]; then\n'
                '  tc=$(cygpath -u "$RUNNER_TOOL_CACHE")\n'
-               '  case ${SR_PY[0]} in "$tc"/Python/3.9.*/x64/python*.exe) echo from-tool-cache ;; esac\n'
+               '  for i in "${!SR_CANDS[@]}"; do sr_select "$i"\n'
+               '    case ${SR_PY[0]} in "$tc"/Python/3.*/x64/python*.exe) echo from-tool-cache ;; esac\n'
+               '  done\n'
                'fi')
-    check(found.returncode == 0 and "is-3.9" in found.stdout.splitlines(), "the search finds Python 3.9", shown(found))
+    versions = [line[3:] for line in found.stdout.splitlines() if re.fullmatch(r"is-3\.\d+", line)]
+    check(found.returncode == 0 and versions and int(versions[0].split(".")[1]) >= 9, "the search finds Python 3.9 or newer", shown(found))
     interpreter = found.stdout.splitlines()[0]
     if os.name == "nt" and os.environ.get("RUNNER_TOOL_CACHE"):
-        check("from-tool-cache" in found.stdout.splitlines(), "on Windows it is the RUNNER_TOOL_CACHE entry", shown(found))
+        check("from-tool-cache" in found.stdout.splitlines(), "on Windows the RUNNER_TOOL_CACHE entry is among the candidates", shown(found))
     print("     found " + interpreter)
 
     rejected = sr('p=%s\nd=${p%%/*}\nsr_check "$d/../${d##*/}/${p##*/}"; echo "rc=$? reason=$SR_REASON"' % shlex.quote(interpreter))
@@ -174,9 +187,9 @@ def phase_python():
     other = sr('d=$(mktemp -d); printf "#!/bin/sh\\nexit 1\\n" > "$d/python-other"; chmod 755 "$d/python-other"\n'
                'SESSION_RECALL_PYTHON="$d/python-other" sr_find_python\n'
                'echo "found=${SR_PY[0]}"; rm -rf "$d"')
-    ignoring = re.search(r"^SESSION_RECALL_PYTHON=.*python-other is not Python 3\.9, ignoring it$", other.stdout, re.M)
+    ignoring = re.search(r"^SESSION_RECALL_PYTHON=.*python-other is not Python 3\.9 or newer, ignoring it$", other.stdout, re.M)
     check(ignoring and ("found=" + interpreter) in other.stdout.splitlines(),
-          "SESSION_RECALL_PYTHON naming a non-3.9 interpreter is ignored and the search finds 3.9", shown(other))
+          "SESSION_RECALL_PYTHON naming an unusable interpreter is ignored and the search finds a Python", shown(other))
 
 
 # ---- phase setup: the venv, the model, the hooks and the keyword index
@@ -210,6 +223,11 @@ def install_fake_claude():
 
 
 def phase_setup():
+    """Scenario: a first install on an empty data folder, through the real /session-recall setup (skill.sh).
+    - Setup exits 0 and prints "Setup finished". Catches: any step failing on this OS (venv, pip wheels, model download, hooks, daemon, index). How: run it with the fake `claude` first on PATH.
+    - Every fixture session is indexed by keywords, none skipped. Catches: JSONL discovery or parsing breaking, for example Windows paths or encodings. How: the counts line equals (3 indexed, 0, 0).
+    - The built mirrors equal the committed ones byte for byte. Catches: line-ending or timezone differences between systems. How: compare bytes of mirror.md with tests/fixtures/smoke/<sid>.md.
+    """
     shutil.rmtree(str(ROOT), ignore_errors=True)
     for folder in (DATA, CONFIG / "projects", STATE):
         folder.mkdir(parents=True)
@@ -247,6 +265,10 @@ def pointers(text):
 
 
 def phase_search():
+    """Scenario: an explicit search after setup, with Haiku answered by the fake `claude`.
+    - It exits 0 and points to both fixture sessions with the JSONL ranges of design section 7. Catches: the vector, keyword and judge steps failing on this OS. How: parse the `jsonl:` lines of the output.
+    - Compact and prune run right after a search. Catches: Windows refusing to replace a vector segment that a finished search still has mapped. How: call vectors.compact and vectors.prune in the venv.
+    """
     done = skill(QUESTION, CLAUDE_CODE_SESSION_ID="not-a-fixture")
     check(done.returncode == 0, "explicit search exits 0", shown(done))
     found = pointers(done.stdout)
@@ -275,6 +297,14 @@ def start_daemon():
 
 
 def phase_hooks():
+    """Scenario: hooks as Claude Code runs them (bash wrapper, JSON on stdin), against a real daemon.
+    - SessionStart starts one daemon and writes its pid. Catches: no daemon, or a pid file that is wrong. How: ask the daemon for its pid and compare with daemon.pid.
+    - A second SessionStart starts no second daemon. Catches: two daemons on one data folder. How: wait 3 s, the pid must be the same.
+    - After a SIGKILL the next SessionStart starts a new daemon. Catches: a stale lock or pid file blocking the restart. How: kill, wait until no answer, run the hook, the pid must differ.
+    - UserPromptSubmit returns at once with no output. Catches: the hook blocking the prompt. How: time it under 15 s; the pending file then appears through the fake claude.
+    - PreToolUse delivers the result once. Catches: no delivery, or a second delivery of the same result. How: the first call prints additionalContext, the file moves to delivered/, the second call prints nothing.
+    - Stats prints the Recall and Indexing blocks. Catches: a crash in the stats command. How: run `stats` and read the headings.
+    """
     stop_daemon()
     first = start_daemon()
     print("     SessionStart started the daemon, pid %d" % first["pid"])
@@ -315,6 +345,10 @@ def phase_hooks():
 # ---- phase fallbacks: a missing venv and a removed plugin version folder
 
 def phase_fallbacks():
+    """Scenarios where the plugin must stay silent or recover; also runs alone.
+    - With the venv deleted, every wrapper of every event exits 0 with no output, though a result is pending. Catches: a hook that breaks or prints when setup is gone (it would block or noise up Claude Code). How: stop the daemon, delete the venv, run each hook command of hooks.json.
+    - When CLAUDE_PLUGIN_ROOT points at a removed version folder, the wrapper of the highest version runs. Catches: a stale root after a plugin update killing every hook, and "1.2.0" sorting above "1.10.0". How: fake plugins/1.2.0 and 1.10.0 whose hook.sh writes its version to a marker; the root names the missing 1.0.0.
+    """
     if (DATA / "venv").exists():
         stop_daemon()
         wait_for("the venv is deleted", lambda: shutil.rmtree(str(DATA / "venv"), ignore_errors=True) or not (DATA / "venv").exists())

@@ -2,7 +2,6 @@
 background and writes the pending file (ticket 12)."""
 import json
 import os
-import signal
 import time
 import unittest
 
@@ -10,7 +9,6 @@ import threading
 from unittest import mock
 
 import harness
-import test_mirror_index as base
 from test_daemon import wait_for
 from test_vector_daemon import FAKE
 from test_vector_pool import Recording, rows

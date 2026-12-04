@@ -23,10 +23,10 @@ class SessionNotFound(Exception):
 
 def find_jsonl(sid):
     if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z_-]*", sid):
-        raise SessionNotFound(sid)
+        raise SessionNotFound(sid) from None
     for path in sorted(projects_dir().glob("*/%s.jsonl" % sid)):
         return path
-    raise SessionNotFound(sid)
+    raise SessionNotFound(sid) from None
 
 
 def _read_json(path, default):
@@ -181,7 +181,7 @@ def prepare(sid, force=False, path=None):
             return recorded
         raw = path.read_bytes().split(b"\n")
     except FileNotFoundError:  # deleted since find_jsonl: nothing is written yet
-        raise SessionNotFound(sid)
+        raise SessionNotFound(sid) from None
     if raw[-1] == b"":
         raw.pop()
     records = mirror.parse(raw)
@@ -311,7 +311,7 @@ def _stage(sid, force, gone, prepared):
             path.unlink()  # test seam: the JSONL is deleted while its session is being indexed
         if not path.exists():
             remove_session(sid)
-            raise SessionNotFound(sid)
+            raise SessionNotFound(sid) from None
         _write_json(folder / "meta.json", meta)
         if not old_meta:
             usage.index(sid, "keywords", mirror.message_count(text))

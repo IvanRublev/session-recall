@@ -7,7 +7,7 @@ from datetime import datetime
 
 import harness
 from test_daemon import wait_for
-from test_delivery import DeliveryCase, PRE
+from test_delivery import DeliveryCase
 from test_interactive import ASK
 from test_summaries import SummaryCase, answer as summary_answer
 from test_vector_daemon import FAKE, NEW, VectorCase

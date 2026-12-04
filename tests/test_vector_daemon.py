@@ -172,7 +172,7 @@ class SweepTest(VectorCase):
         for n in range(2, 5):
             self.write("s1", self.talk(["prompt %d" % i for i in range(n)]))
             self.stop("s1")
-            wait_for(lambda: len(self.segment_lines()) >= 1 and sum(map(len, self.segment_lines().values())) == 2 * n)
+            wait_for(lambda: len(self.segment_lines()) >= 1 and sum(map(len, self.segment_lines().values())) == 2 * n)  # noqa: B023 (runs within this iteration)
         wait_for(lambda: len(self.vector_files()) == 1)
         self.assertEqual(sorted(sum(self.segment_lines().values(), [])), [1, 2, 3, 4, 5, 6, 7, 8])
 

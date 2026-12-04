@@ -7,24 +7,12 @@
     A Claude Code plugin that finds your earlier sessions and shows Claude the parts that answer your question.
   </p>
 
-<p>
-  <a href="https://github.com/IvanRublev/session-recall">
-    <img src="https://img.shields.io/github/last-commit/IvanRublev/session-recall" alt="last update" />
-  </a>
-  <a href="https://github.com/IvanRublev/session-recall/issues/">
-    <img src="https://img.shields.io/github/issues/IvanRublev/session-recall" alt="open issues" />
-  </a>
-  <a href="https://github.com/IvanRublev/session-recall/blob/master/LICENSE">
-    <img src="https://img.shields.io/github/license/IvanRublev/session-recall.svg" alt="license" />
-  </a>
-  <a href="AGENTS.md#development">
-    <img src="https://img.shields.io/badge/development-TDD-brightgreen" alt="developed test-first (TDD)" />
-  </a>
-</p>
 
-> *We can remember it for you wholesale.*
->
-> — Philip K. Dick, *The Magazine of Fantasy & Science Fiction*, April 1966; the story behind the film *Total Recall*, 1990.
+<p>
+  <a href="https://code.claude.com/docs/en/skills"><img src="https://img.shields.io/badge/Claude_Code-plugin_%26_agent_skill-D97757?logo=claude&logoColor=white" alt="Claude Code plugin and agent skill" /></a>
+  <a href="https://github.com/IvanRublev/session-recall/blob/master/LICENSE"><img src="https://img.shields.io/github/license/IvanRublev/session-recall.svg" alt="license" /></a>
+  <a href="AGENTS.md#development"><img src="https://img.shields.io/badge/development-TDD-brightgreen" alt="developed test-first (TDD)" /></a>
+</p>
 
 <h4>
     <a href="docs/session-recall-design.md">Design</a>
@@ -33,9 +21,16 @@
   <span> · </span>
     <a href="https://github.com/IvanRublev/session-recall/issues/">Request Feature</a>
 </h4>
-</div>
 
 <br />
+
+> *We can remember it for you wholesale.*
+>
+> — Philip K. Dick, *The Magazine of Fantasy & Science Fiction*, April 1966; the story behind the film *Total Recall*, 1990.
+
+<br />
+
+</div>
 
 # Table of Contents
 
@@ -159,7 +154,7 @@ Explicit search over 30 candidates takes 8.4 to 12.4 s end to end, measured on 9
 <details>
   <summary>Runtime</summary>
   <ul>
-    <li><a href="https://www.python.org/">Python 3.9</a> with the standard library for the plugin code</li>
+    <li><a href="https://www.python.org/">Python 3.9 or newer</a> (the freshest available) with the standard library for the plugin code</li>
     <li><a href="https://code.claude.com/">Claude Code</a> hooks, skills and the <code>claude</code> CLI</li>
     <li>Bash for the hook and skill wrappers (Git Bash on Windows)</li>
   </ul>
@@ -180,7 +175,7 @@ Explicit search over 30 candidates takes 8.4 to 12.4 s end to end, measured on 9
 ### Prerequisites
 
 - Claude Code, with the `claude` CLI on your `PATH` and logged in with your subscription.
-- Python 3.9 or newer. On macOS the Command Line Tools provide `/usr/bin/python3`.
+- Python 3.9 or newer; setup uses the freshest one it finds. On macOS the Command Line Tools provide `/usr/bin/python3`.
 - 547 MB of disk space and a network connection for the one-time embedding model download.
 
 ### Installation

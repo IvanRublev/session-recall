@@ -2,12 +2,10 @@
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -228,8 +226,9 @@ class GroupTest(Case):
 
     def test_a_fork_indexed_in_the_same_group_as_its_original_gives_the_serial_result(self):
         shared = [user("p1", "shared one", at(1)), user("p2", "shared two", at(2))]
-        write = lambda sid, records: (self.projects / (sid + ".jsonl")).write_text(
-            "".join(json.dumps(r) + "\n" for r in records))
+        def write(sid, records):
+            (self.projects / (sid + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in records))
+
         write("aaa", shared)
         write("bbb", [user("p0", "lead", at(0))] + shared + [user("b3", "only b", at(5))])
         trees = {}

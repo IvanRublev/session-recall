@@ -14,7 +14,7 @@ from test_mirror_index import at, user
 
 harness.use_tantivy()
 
-from session_recall import daemon, indexer, workers  # noqa: E402
+from session_recall import daemon, indexer  # noqa: E402
 
 
 class Case(unittest.TestCase):

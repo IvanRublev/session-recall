@@ -1,0 +1,12 @@
+# The plugin runs on Python 3.9 or newer; this checks syntax compatibility and likely bugs, not style.
+target-version = "py39"
+
+[lint]
+select = [
+  "E9",     # syntax errors, including syntax newer than the target (`match`, `except*`)
+  "FA102",  # `X | Y` and other newer annotations without `from __future__ import annotations`
+  "F",      # unused imports and variables, undefined names
+  "E4",     # import placement
+  "E7",     # ambiguous names, lambda assignments
+  "B",      # likely bugs: closures over loop variables, raise without from
+]

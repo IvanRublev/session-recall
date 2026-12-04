@@ -21,6 +21,10 @@ jobs:
             python: /usr/bin/python3
           - os: ubuntu-24.04
             python: python
+          # ubuntu-latest has no Python 3.9: it runs on the system Python, whatever its version.
+          - os: ubuntu-latest
+            python: python3
+            setup_python: false
           - os: windows-latest
             python: python
     defaults:
@@ -31,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        if: runner.os != 'macOS'
+        if: matrix.setup_python != false
         with:
           python-version: "3.9"
       - name: Set the timezone to Europe/Berlin (the committed mirrors carry +0200)

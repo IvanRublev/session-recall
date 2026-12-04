@@ -1,11 +1,16 @@
-# Finds Python 3.9 for setup (design section 8, Python). Sourced by setup.sh; bash 3.2 compatible.
-# SR_PATH, when set, replaces PATH for the walk. sr_find_python sets the array SR_PY (the interpreter and any leading arguments) and prints what it rejected.
+# Finds the freshest Python from 3.9 on for setup (design section 8, Python). Sourced by setup.sh; bash 3.2 compatible.
+# SR_PATH, when set, replaces PATH for the walk. sr_find_python collects every passing install into SR_CANDS (freshest first, ties in search order),
+# sets the array SR_PY (the interpreter and any leading arguments) to the first, and prints what it rejected; sr_select N makes the Nth the choice.
 
 SR_FIXED=(/opt/homebrew/bin/python3.9 /opt/homebrew/bin/python3 /usr/local/bin/python3.9 /usr/local/bin/python3 /usr/bin/python3.9 /usr/bin/python3)
 if [ -n "${SESSION_RECALL_FIXED_PATHS:-}" ]; then IFS=: read -r -a SR_FIXED <<<"$SESSION_RECALL_FIXED_PATHS"; fi
 SR_PREFIXES=(/usr/bin/ /usr/local/bin/ /opt/homebrew/bin/ /opt/homebrew/opt/)
 SR_PROBE_TIMEOUT=10
 SR_PY=()
+SR_CANDS=()
+SR_SEEN=()
+SR_VERSION=
+SR_SEP=$(printf '\037')
 SR_TRIED=()
 SR_REASON=
 SR_OUTPUT=
@@ -74,7 +79,7 @@ sr_trusted_win() {
   done
   if [ -n "${RUNNER_TOOL_CACHE:-}" ]; then
     tc=$(cygpath -u "$RUNNER_TOOL_CACHE" 2>/dev/null) || tc=$RUNNER_TOOL_CACHE
-    case $p in "$tc"/Python/3.9.*/x64/python.exe) return 0 ;; esac
+    case $p in "$tc"/Python/3.*/x64/python.exe) return 0 ;; esac
   fi
   return 1
 }
@@ -107,7 +112,7 @@ sr_store_real() {
 }
 
 sr_probe() {
-  sr_timeout "$SR_PROBE_TIMEOUT" "$@" -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 9) else 1)'
+  sr_timeout "$SR_PROBE_TIMEOUT" "$@" -c 'import sys; v = sys.version_info[:2]; print("%d.%d" % v); sys.exit(0 if v >= (3, 9) else 1)'
 }
 
 # sr_check PATH [ARG...]: 0 when the candidate passes every check, else 1 with SR_REASON. SR_SKIP_LOCATION=1 skips the location check.
@@ -121,7 +126,9 @@ sr_check() {
       */windowsapps/*) sr_store_real "$@" || { SR_REASON="Microsoft Store stub"; return 1; } ;;
     esac
   fi
-  sr_probe "$@" || { SR_REASON="not Python 3.9 (the probe failed)"; return 1; }
+  sr_probe "$@" || { SR_REASON="not Python 3.9 or newer (the probe failed)"; return 1; }
+  SR_VERSION=$(printf '%s\n' "$SR_OUTPUT" | tail -n 1)
+  [[ $SR_VERSION =~ ^3\.[0-9]+$ ]] || { SR_REASON="not Python 3.9 or newer (the probe printed no version)"; return 1; }
 }
 
 # The windowed twin of python.exe, python3.exe or py.exe, or the interpreter itself when the twin fails its checks.
@@ -135,9 +142,21 @@ sr_windowed() {
   printf '%s\n' "$twin"
 }
 
-# sr_try PATH [ARG...]: checks one candidate; on success sets SR_PY.
+# sr_add PATH [ARG...]: keeps the checked candidate (SR_VERSION) as "version SEP path SEP arg...", once per install.
+sr_add() {
+  local real seen p
+  real=$(sr_realpath "$1") || real=$1
+  seen="$real${SR_SEP}${*:2}"
+  for p in ${SR_SEEN[@]+"${SR_SEEN[@]}"}; do [ "$p" = "$seen" ] && return 0; done
+  SR_SEEN+=("$seen")
+  local rec=$SR_VERSION arg
+  for arg in "$@"; do rec=$rec$SR_SEP$arg; done
+  SR_CANDS+=("$rec")
+}
+
+# sr_try PATH [ARG...]: checks one candidate and keeps it when it passes.
 sr_try() {
-  if sr_check "$@"; then SR_PY=("$@"); return 0; fi
+  if sr_check "$@"; then sr_add "$@"; return 0; fi
   SR_TRIED+=("$1: $SR_REASON")
   return 1
 }
@@ -150,39 +169,80 @@ sr_walk() {
   for entry in ${SR_PATH-$PATH}; do
     case $entry in /*) ;; *) continue ;; esac
     for sfx in "${suffixes[@]}"; do
-      sr_try "${entry%/}/$name$sfx" "${@:2}" && return 0
+      sr_try "${entry%/}/$name$sfx" "${@:2}" || true
     done
   done
-  return 1
 }
 
-sr_find_python() {
-  local name fixed tty=${SR_TTY:-} twin
-  SR_PY=()
-  SR_TRIED=()
-  if [ -n "${SESSION_RECALL_PYTHON:-}" ]; then
-    if SR_SKIP_LOCATION=1 sr_check "$SESSION_RECALL_PYTHON"; then
-      SR_PY=("$SESSION_RECALL_PYTHON")
-    else
-      echo "SESSION_RECALL_PYTHON=$SESSION_RECALL_PYTHON is not Python 3.9, ignoring it"
-    fi
-  fi
-  if [ ${#SR_PY[@]} -eq 0 ]; then
-    for name in python3.9 python3 python; do sr_walk "$name" && break; done
-  fi
-  if [ ${#SR_PY[@]} -eq 0 ] && [ "$(sr_system)" = windows ]; then
-    sr_walk py -3.9 || true
-  fi
-  if [ ${#SR_PY[@]} -eq 0 ]; then
-    for fixed in "${SR_FIXED[@]}" $([ "$(sr_system)" = linux ] && echo /home/linuxbrew/.linuxbrew/bin/python3); do
-      sr_try "$fixed" && break
+# The python3.<N> names that exist in the PATH entries.
+sr_versioned_names() {
+  local entry f IFS names=" "
+  IFS=:
+  for entry in ${SR_PATH-$PATH}; do
+    case $entry in /*) ;; *) continue ;; esac
+    for f in "${entry%/}"/python3.*; do
+      [[ ${f##*/} =~ ^python3\.[0-9]+$ ]] && case $names in *" ${f##*/} "*) ;; *) names="$names${f##*/} " ;; esac
     done
-  fi
-  [ ${#SR_PY[@]} -gt 0 ] || return 1
+  done
+  echo $names
+}
+
+# Rebuilds SR_CANDS with the highest version first, equal versions in their old order.
+sr_sort() {
+  local rest=("${SR_CANDS[@]}") sorted=() i best rank bestrank v
+  while [ ${#rest[@]} -gt 0 ]; do
+    best=0 bestrank=-1
+    for i in "${!rest[@]}"; do
+      v=${rest[i]%%"$SR_SEP"*}
+      rank=$(( ${v%.*} * 1000 + ${v#*.} ))
+      [ "$rank" -gt "$bestrank" ] && { best=$i; bestrank=$rank; }
+    done
+    sorted+=("${rest[best]}")
+    unset "rest[$best]"
+    rest=(${rest[@]+"${rest[@]}"})
+  done
+  SR_CANDS=("${sorted[@]}")
+}
+
+# sr_select N: makes the Nth candidate (0 is the freshest) the choice: sets SR_PY and SR_VERSION; on Windows without a terminal it takes the windowed twin.
+sr_select() {
+  local tty=${SR_TTY:-} twin rec=${SR_CANDS[$1]}
+  SR_VERSION=${rec%%"$SR_SEP"*}
+  rec=${rec#*"$SR_SEP"}
+  SR_PY=()
+  while [ -n "$rec" ]; do
+    SR_PY+=("${rec%%"$SR_SEP"*}")
+    case $rec in *"$SR_SEP"*) rec=${rec#*"$SR_SEP"} ;; *) rec= ;; esac
+  done
   if [ "$(sr_system)" = windows ]; then
     [ -z "$tty" ] && [ -t 1 ] && tty=1
     if [ -z "$tty" ] && twin=$(sr_windowed "${SR_PY[0]}"); then SR_PY[0]=$twin; fi
   fi
+}
+
+sr_find_python() {
+  local name fixed
+  SR_PY=()
+  SR_TRIED=()
+  SR_CANDS=()
+  SR_SEEN=()
+  if [ -n "${SESSION_RECALL_PYTHON:-}" ]; then
+    if SR_SKIP_LOCATION=1 sr_check "$SESSION_RECALL_PYTHON"; then
+      sr_add "$SESSION_RECALL_PYTHON"
+    else
+      echo "SESSION_RECALL_PYTHON=$SESSION_RECALL_PYTHON is not Python 3.9 or newer, ignoring it"
+    fi
+  fi
+  if [ ${#SR_CANDS[@]} -eq 0 ]; then
+    for name in $(sr_versioned_names) python3 python; do sr_walk "$name"; done
+    [ "$(sr_system)" = windows ] && sr_walk py -3
+    for fixed in "${SR_FIXED[@]}" $([ "$(sr_system)" = linux ] && echo /home/linuxbrew/.linuxbrew/bin/python3); do
+      sr_try "$fixed" || true
+    done
+  fi
+  [ ${#SR_CANDS[@]} -gt 0 ] || return 1
+  sr_sort
+  sr_select 0
 }
 
 # Prints the rejected candidates: all of them with `all`, else those that exist.

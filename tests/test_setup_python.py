@@ -1,4 +1,4 @@
-"""Setup, step 1: the search for Python 3.9 (design section 8, Python), driven through scripts/find_python.sh."""
+"""Setup, step 1: the search for the freshest Python from 3.9 on (design section 8, Python), driven through scripts/find_python.sh."""
 import os
 import shutil
 import subprocess
@@ -25,12 +25,12 @@ class PythonSearchCase(unittest.TestCase):
         return path
 
     def fake(self, folder, name, minor="9", body=None):
-        """A python that passes or fails the version probe and answers `--version`."""
+        """A python 3.<minor> that passes the version probe (3.9 or newer, printing its version) or fails it, and answers `--version`."""
         path = Path(folder) / name
         path.write_text(body if body is not None else (
             "#!/bin/sh\n"
-            'case "$*" in *sys.exit*) exit %s;; esac\n'
-            "echo Python 3.%s.0\n" % ("0" if minor == "9" else "1", minor)))
+            'case "$*" in *sys.exit*) echo 3.%s; exit %s;; esac\n'
+            "echo Python 3.%s.0\n" % (minor, "0" if int(minor) >= 9 else "1", minor)))
         path.chmod(0o755)
         return path
 
@@ -52,14 +52,38 @@ class PythonSearchCase(unittest.TestCase):
 
 
 class WalkTest(PythonSearchCase):
-    def test_python39_name_is_tried_before_python3_and_python_across_all_entries(self):
+    def test_a_versioned_name_is_tried_before_python3_and_python_across_all_entries_when_versions_tie(self):
         first, second, third = self.folder("a"), self.folder("b"), self.folder("c")
         self.fake(first, "python")
         self.fake(first, "python3")
         want = self.fake(second, "python3.9")
-        self.fake(third, "python3.9", minor="12")
+        self.fake(third, "python3.9", minor="8")
         chosen, _ = self.search([first, second, third])
         self.assertEqual(chosen, str(want))
+
+    def test_the_freshest_version_wins_whatever_its_name_or_entry(self):
+        first, second, third = self.folder("a"), self.folder("b"), self.folder("c")
+        self.fake(first, "python3")
+        self.fake(first, "python3.9")
+        self.fake(second, "python3.10", minor="10")
+        want = self.fake(third, "python3.14", minor="14")
+        self.fake(third, "python", minor="12")
+        self.assertEqual(self.search([first, second, third])[0], str(want))
+        self.assertEqual(self.search([first, second])[0], str(second / "python3.10"))  # 3.10 is newer than 3.9, not older
+
+    def test_python3_wins_when_it_is_the_freshest(self):
+        first, second = self.folder("a"), self.folder("b")
+        self.fake(first, "python3.12", minor="12")
+        want = self.fake(second, "python3", minor="13")
+        self.assertEqual(self.search([first, second])[0], str(want))
+
+    def test_every_passing_candidate_is_kept_freshest_first_and_one_install_is_listed_once(self):
+        first, second = self.folder("a"), self.folder("b")
+        self.fake(first, "python3.9")
+        self.fake(second, "python3.13", minor="13")
+        (second / "python3").symlink_to(second / "python3.13")
+        out = self.bash("SR_FIXED=()\nsr_find_python\nfor c in \"${SR_CANDS[@]}\"; do echo \"${c%%$'\\x1f'*}\"; done", [first, second])
+        self.assertEqual(out.stdout.split(), ["3.13", "3.9"])
 
     def test_python3_comes_before_python(self):
         first, second = self.folder("a"), self.folder("b")
@@ -69,12 +93,12 @@ class WalkTest(PythonSearchCase):
 
     def test_fixed_paths_come_last_and_in_order(self):
         walked, one, two = self.folder("walked"), self.folder("one"), self.folder("two")
-        self.fake(walked, "python", minor="12")
-        self.fake(one, "python3", minor="12")
+        self.fake(walked, "python", minor="8")
+        self.fake(one, "python3", minor="8")
         want = self.fake(two, "python3")
         chosen, out = self.search([walked], fixed=[one / "python3", two / "python3"])
         self.assertEqual(chosen, str(want))
-        self.assertIn("rejected %s/python3: not Python 3.9" % one, out)
+        self.assertIn("rejected %s/python3: not Python 3.9 or newer" % one, out)
 
     def test_empty_and_relative_path_entries_are_skipped(self):
         here = self.folder("cwd")
@@ -84,7 +108,7 @@ class WalkTest(PythonSearchCase):
 
     def test_a_rejected_candidate_does_not_end_the_search(self):
         bad, good = self.folder("bad"), self.folder("good")
-        self.fake(bad, "python3.9", minor="12")
+        self.fake(bad, "python3.9", minor="8")
         want = self.fake(good, "python3.9")
         self.assertEqual(self.search([bad, good])[0], str(want))
 
@@ -153,7 +177,7 @@ class RejectionTest(PythonSearchCase):
         chosen, out = self.search([entry], pre="SR_PROBE_TIMEOUT=1")
         self.assertLess(time.time() - start, 10)
         self.assertIsNone(chosen)
-        self.assertIn("rejected %s/python3: not Python 3.9" % entry, out)
+        self.assertIn("rejected %s/python3: not Python 3.9 or newer" % entry, out)
 
     def test_probe_timeout_defaults_to_10_seconds(self):
         self.assertEqual(self.bash("echo $SR_PROBE_TIMEOUT").stdout.strip(), "10")
@@ -170,18 +194,18 @@ class OverrideTest(PythonSearchCase):
         planted = self.folder("planted", mode=0o777)
         want = self.fake(planted, "mine")
         other = self.folder("other")
-        self.fake(other, "python3", minor="12")
+        self.fake(other, "python3", minor="14")
         chosen, out = self.search([other], SESSION_RECALL_PYTHON=want)
         self.assertEqual(chosen, str(want))
         self.assertNotIn("ignoring", out)
 
     def test_wrong_version_override_is_ignored_and_the_search_goes_on(self):
         planted, other = self.folder("planted"), self.folder("other")
-        wrong = self.fake(planted, "mine", minor="12")
+        wrong = self.fake(planted, "mine", minor="8")
         want = self.fake(other, "python3")
         chosen, out = self.search([other], SESSION_RECALL_PYTHON=wrong)
         self.assertEqual(chosen, str(want))
-        self.assertIn("SESSION_RECALL_PYTHON=%s is not Python 3.9, ignoring it" % wrong, out)
+        self.assertIn("SESSION_RECALL_PYTHON=%s is not Python 3.9 or newer, ignoring it" % wrong, out)
 
     def test_dotdot_override_is_ignored(self):
         self.folder("x/sub")
@@ -189,7 +213,7 @@ class OverrideTest(PythonSearchCase):
         value = "%s/x/sub/../bin/mine" % self.root
         chosen, out = self.search([], SESSION_RECALL_PYTHON=value)
         self.assertIsNone(chosen)
-        self.assertIn("SESSION_RECALL_PYTHON=%s is not Python 3.9, ignoring it" % value, out)
+        self.assertIn("SESSION_RECALL_PYTHON=%s is not Python 3.9 or newer, ignoring it" % value, out)
 
     def test_missing_and_empty_overrides(self):
         other = self.folder("other")
@@ -249,6 +273,7 @@ class WindowsTest(PythonSearchCase):
     REJECT = ["/c/Program Files/Python3-evil/python.exe", "/c/Program Files/Pythonx/python.exe",
               "/c/Program Files/Python1/python.exe", "/c/Python3x/python.exe", "/c/Windows/evil/py.exe",
               "/c/Users/bob/Downloads/python.exe", "/tmp/python3", "/c/hostedtoolcache/windows/Python/3.9.13/x64/python.exe"]
+    TOOL_CACHE = ["Python/3.9.13/x64/python.exe", "Python/3.12.7/x64/python.exe", "Python/3.14.0/x64/python.exe"]
 
     def trusted(self, path, **env):
         return self.bash("SR_SYSTEM=windows sr_trusted '%s' && echo yes || echo no" % path, **env).stdout.strip() == "yes"
@@ -258,6 +283,11 @@ class WindowsTest(PythonSearchCase):
             self.assertTrue(self.trusted(path), path)
         for path in self.REJECT:
             self.assertFalse(self.trusted(path), path)
+
+    def test_every_python_3_in_the_runner_tool_cache_is_trusted(self):
+        for path in self.TOOL_CACHE:
+            self.assertTrue(self.trusted("/c/cache/" + path, RUNNER_TOOL_CACHE="/c/cache"), path)
+        self.assertFalse(self.trusted("/c/cache/Python/2.7.18/x64/python.exe", RUNNER_TOOL_CACHE="/c/cache"))
 
     def test_system_comes_from_ostype_or_uname(self):
         script = "SR_SYSTEM=\nOSTYPE=%s\nsr_system"
@@ -285,11 +315,11 @@ class WindowsTest(PythonSearchCase):
         out = self.bash('SR_SYSTEM=windows; sr_try() { echo "$1"; return 1; }\nsr_walk python3.9', [self.root])
         self.assertEqual(out.stdout.split(), ["%s/python3.9%s" % (self.root, s) for s in ("", ".exe", ".bat", ".cmd")])
 
-    def test_py_launcher_runs_with_3_9_in_front(self):
+    def test_py_launcher_runs_with_3_in_front(self):
         folder = self.folder("launcher")
-        self.fake(folder, "py", body='#!/bin/sh\n[ "$1" = -3.9 ] || exit 1\ncase "$*" in *sys.exit*) exit 0;; esac\n')
+        self.fake(folder, "py", body='#!/bin/sh\n[ "$1" = -3 ] || exit 1\ncase "$*" in *sys.exit*) echo 3.13; exit 0;; esac\n')
         chosen, _ = self.search([folder], pre="SR_SYSTEM=windows; SR_TTY=1; sr_trusted_win() { return 0; }")
-        self.assertEqual(chosen, "%s/py -3.9" % folder)
+        self.assertEqual(chosen, "%s/py -3" % folder)
 
     def test_microsoft_store_stub_is_rejected_and_a_real_install_accepted(self):
         apps = self.folder("WindowsApps")
@@ -305,19 +335,19 @@ class WindowsTest(PythonSearchCase):
         self.assertIn("rejected %s: Microsoft Store stub" % stub, out)
 
         real = self.fake(apps, "python3.exe", body="#!/bin/sh\n"
-                         'case "$*" in *sys.exit*) exit 0;; *open*) echo ok > "$3"; exit 0;; esac\necho Python 3.9.13\n')
+                         'case "$*" in *sys.exit*) echo 3.9; exit 0;; *open*) echo ok > "$3"; exit 0;; esac\necho Python 3.9.13\n')
         chosen, _ = self.search([apps, shim], pre=pre)
         self.assertEqual(chosen, str(real))
 
         by_version = self.fake(apps, "python3.exe", body="#!/bin/sh\n"
-                               'case "$*" in *sys.exit*) exit 0;; *open*) exit 0;; esac\necho Python 3.9.13\n')
+                               'case "$*" in *sys.exit*) echo 3.9; exit 0;; *open*) exit 0;; esac\necho Python 3.9.13\n')
         chosen, _ = self.search([apps, shim], pre=pre)
         self.assertEqual(chosen, str(by_version))
 
     @unittest.skipIf(shutil.which("timeout", path="/usr/bin:/bin"), "this system has a timeout command")
     def test_store_check_needs_a_timeout_command(self):
         apps = self.folder("WindowsApps")
-        self.fake(apps, "python3.exe", body='#!/bin/sh\ncase "$*" in *sys.exit*) exit 0;; esac\necho Python 3.9.13\n')
+        self.fake(apps, "python3.exe", body='#!/bin/sh\ncase "$*" in *sys.exit*) echo 3.9; exit 0;; esac\necho Python 3.9.13\n')
         chosen, out = self.search([apps], pre="SR_SYSTEM=windows; SR_TTY=1; PATH=/usr/bin:/bin")
         self.assertIsNone(chosen)
         self.assertIn("Microsoft Store stub", out)

@@ -66,12 +66,12 @@ def best_message(query, session, lines):
     the earlier node and the earlier message. No project boost and no recency decay.
     """
     fused = {}
-    for rank, line in enumerate([l for l, _ in query.hits.get(session.sid, []) if l in lines], 1):
+    for rank, line in enumerate([ln for ln, _ in query.hits.get(session.sid, []) if ln in lines], 1):
         fused[line] = fused.get(line, 0) + 1 / (RRF_K + rank)
     chunks = {}
     if query.vector is not None and session.meta.get("vectors") and session.idx is not None:
-        chunks = {l: v for l, v in vectors.message_scores(data_dir(), query.vector, session.idx).items() if l in lines}
-        for rank, line in enumerate(sorted(chunks, key=lambda l: (-chunks[l][0], l)), 1):
+        chunks = {ln: v for ln, v in vectors.message_scores(data_dir(), query.vector, session.idx).items() if ln in lines}
+        for rank, line in enumerate(sorted(chunks, key=lambda ln: (-chunks[ln][0], ln)), 1):
             fused[line] = fused.get(line, 0) + VECTOR_WEIGHT / (RRF_K + rank)
     if not fused:
         return None
@@ -79,11 +79,11 @@ def best_message(query, session, lines):
     nodes = [n for n in nodes if n] or [list(fused)]  # a session without a tree is one node
 
     def node_score(node):
-        top = sorted((fused[l] for l in node), reverse=True)
+        top = sorted((fused[ln] for ln in node), reverse=True)
         return top[0] + SECOND_WEIGHT * (top[1] if len(top) > 1 else 0)
 
     node = min(nodes, key=lambda n: (-round(node_score(n), 12), min(n)))
-    line = min(node, key=lambda l: (-round(fused[l], 12), l))
+    line = min(node, key=lambda ln: (-round(fused[ln], 12), ln))
     return line, chunks[line][1] if line in chunks else None
 
 

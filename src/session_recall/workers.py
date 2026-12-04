@@ -60,7 +60,7 @@ class Pool:
             child.stdin.flush()
             kind, value, spent = pickle.load(child.stdout)
         except (OSError, EOFError):
-            raise OSError("the index worker ended")
+            raise OSError("the index worker ended") from None
         self.spent[child.pid] = spent
         self.free.put(child)
         if kind == "notfound":

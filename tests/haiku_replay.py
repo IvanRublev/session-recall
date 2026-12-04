@@ -132,7 +132,7 @@ def answer(data, haiku, args, text):
         stream = isinstance(message, dict) and message.get("type") == "user"
         body = json.loads(message["message"]["content"]) if stream else message
     except (ValueError, KeyError, TypeError):
-        raise NoReplay("the message is not JSON")
+        raise NoReplay("the message is not JSON") from None
     if re.search(r"node_summaries", " ".join(args)):
         return _summary(sessions, json.loads((Path(haiku) / "summaries.json").read_text(encoding="utf-8")), body)
     return _search(sessions, json.loads((Path(haiku) / "judgements.json").read_text(encoding="utf-8")), body)

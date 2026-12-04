@@ -61,7 +61,7 @@ def run(system_prompt, schema, text, call=None, retry=False):
     mode, sessions) makes the call a record in the usage ledger; `retry` marks it as the retry of a failed one."""
     exe = shutil.which("claude")
     if exe is None:
-        raise HaikuError("missing")
+        raise HaikuError("missing") from None
     try:
         done = subprocess.run(_argv(exe, system_prompt, schema, "--output-format", "json"), input=text,
                               capture_output=True, text=True, encoding="utf-8", env=_env(),
@@ -69,9 +69,9 @@ def run(system_prompt, schema, text, call=None, retry=False):
     except subprocess.TimeoutExpired:
         if call:
             usage.call(call, None, True, retry)
-        raise HaikuError("timeout")
+        raise HaikuError("timeout") from None
     except FileNotFoundError:
-        raise HaikuError("missing")
+        raise HaikuError("missing") from None
     try:
         envelope = json.loads(done.stdout)
     except ValueError:
@@ -98,7 +98,7 @@ class Stream:
     def _start(self):
         exe = shutil.which("claude")
         if exe is None:
-            raise HaikuError("missing")
+            raise HaikuError("missing") from None
         self.errors = tempfile.TemporaryFile()
         try:
             self.proc = subprocess.Popen(
@@ -106,7 +106,7 @@ class Stream:
                       "stream-json", "--verbose"),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors, env=_env())
         except FileNotFoundError:
-            raise HaikuError("missing")
+            raise HaikuError("missing") from None
         self.lines = queue.Queue()
         threading.Thread(target=self._read, args=(self.proc, self.lines), daemon=True).start()
 
@@ -136,7 +136,7 @@ class Stream:
                 self.close()
                 if call:
                     usage.call(call, reported, True, retry)
-                raise HaikuError("timeout")
+                raise HaikuError("timeout") from None
             if raw is None:
                 if call:
                     usage.call(call, reported, True, retry)  # killed, or ended on its own
