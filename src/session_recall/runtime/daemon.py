@@ -198,13 +198,14 @@ class Daemon:
             with self.count:
                 self.pending -= 1
 
-    def index_low(self, sid, pool, duty, front):
+    def index_low(self, sid, pool, duty, front, path=None):
         """Indexes one session at the 30% cap: a low-priority worker parses it, the commit takes the writing lock and queues
-        the embedding, then `duty` sleeps as long as the cap needs. Returns the status line."""
-        prepared = "unchanged" if indexer.unchanged(sid) else pool.prepare(sid)
+        the embedding, then `duty` sleeps as long as the cap needs. Returns the status line. `path` is the session's JSONL
+        when the caller already found it."""
+        prepared = "unchanged" if indexer.unchanged(sid, path) else pool.prepare(sid, path=path)
         with self.writing:
             line = indexer.index_session(sid, prepared=prepared)
-            self.queue(sid, front=front)
+            self.queue(sid, front=front, path=path)
             self.record_skips([(sid, line)])
         duty.pause()
         return line
@@ -348,26 +349,30 @@ class Daemon:
                 except FileNotFoundError:
                     pass
 
-    def queue(self, sid, front):
+    def queue(self, sid, front, path=None):
         """`schedule`, except that a failure (no model yet, unreadable session) is logged and never fails the request."""
         try:
-            self.schedule(sid, front)
+            self.schedule(sid, front, path=path)
         except indexer.SessionNotFound:
             raise
         except Exception:
             traceback.print_exc()
 
-    def schedule(self, sid, front, wanted=False):
+    def schedule(self, sid, front, wanted=False, path=None):
         """Queues the embedding of every message of the session that has no vector yet, once it has a typed prompt after
         setup or is in the wanted map. A wanted session's jobs go ahead of the rest, and its `vectors` entry clears
-        here when nothing is left to embed. The caller holds the writing lock."""
+        here when nothing is left to embed. `path` is the session's JSONL when the caller already found it.
+        The caller holds the writing lock."""
         root = data_dir()
         finished = indexer._read_json(root / "setup.json", {}).get("finished")
-        if not wanted and (
-            not finished or indexer.find_jsonl(sid).stat().st_mtime <= mirror.parse_time(finished).timestamp()
-        ):
-            return  # a typed prompt after setup needs a JSONL written after setup: the history indexing pass skips the parse
-        after, messages = indexer.messages_of(sid)
+        if not wanted:
+            try:
+                mtime = (path or indexer.find_jsonl(sid)).stat().st_mtime
+            except FileNotFoundError:  # deleted since the caller listed it
+                raise indexer.SessionNotFound(sid) from None
+            if not finished or mtime <= mirror.parse_time(finished).timestamp():
+                return  # a typed prompt after setup needs a JSONL written after setup: the history indexing pass skips the parse
+        after, messages = indexer.messages_of(sid, path)
         if not after and not wanted:
             return
         idx = indexer.session_index(root, sid)
@@ -405,13 +410,14 @@ class Daemon:
                     wanted[sid] = lacks
             indexer._write_json(root / "wanted.json", wanted)
             for sid in sorted(set(sids) & set(wanted)):
-                self.queue_wanted(sid)
+                self.queue_wanted(sid, wanted[sid])
 
-    def queue_wanted(self, sid):
-        """Queues the embedding of a wanted session; a failure is logged. The caller holds the writing lock."""
-        if indexer.read_wanted(data_dir()).get(sid, {}).get("vectors"):
+    def queue_wanted(self, sid, entry, path=None):
+        """Queues the embedding of a wanted session, `entry` its wanted-map entry; a failure is logged. `path` is the
+        session's JSONL when the caller already found it. The caller holds the writing lock."""
+        if entry.get("vectors"):
             try:
-                self.schedule(sid, False, wanted=True)
+                self.schedule(sid, False, wanted=True, path=path)
             except indexer.SessionNotFound:
                 pass  # the sweep removes the session and its entry
             except Exception:
@@ -419,8 +425,11 @@ class Daemon:
 
     def requeue_wanted(self):
         with self.writing:
-            for sid in sorted(indexer.read_wanted(data_dir())):
-                self.queue_wanted(sid)
+            wanted = indexer.read_wanted(data_dir())
+            paths = indexer.by_stem(indexer.list_jsonl())
+            for sid in sorted(wanted):
+                if sid in paths:  # a session with no JSONL is the sweep's to remove
+                    self.queue_wanted(sid, wanted[sid], paths[sid])
 
     def store(self, job, matrix):
         """Saves what the child returned as a new segment and sets the session's `vectors` flag; the daemon is the only writer."""
@@ -482,6 +491,11 @@ class Daemon:
             return
         cutoff = mirror.parse_time(finished)
         for folder in sorted((root / "sessions").glob("*")):
+            try:
+                if (folder / "meta.json").stat().st_mtime < cutoff.timestamp():
+                    continue  # written before setup finished: its last prompt is before it too
+            except OSError:
+                continue
             meta = indexer._read_json(folder / "meta.json", None)
             try:
                 if (
@@ -611,20 +625,19 @@ class Daemon:
         try:
             gone = False
             with self.writing:
+                paths = indexer.by_stem(indexer.list_jsonl())
                 for folder in sorted((root / "sessions").glob("*")):
-                    meta = indexer._read_json(folder / "meta.json", None)
-                    if meta and not os.path.exists(meta.get("jsonl", "")):
+                    if folder.name not in paths and (folder / "meta.json").exists():
                         self.pool.drop(folder.name)
                         self.stopped.pop(folder.name, None)
                         indexer.remove_session(folder.name)
                         gone = True
                 skipped = indexer.read_skipped(root)
                 if skipped:
-                    present = {path.stem for path in projects_dir().glob("*/*.jsonl")}
-                    if set(skipped) - present:
+                    if set(skipped) - set(paths):
                         indexer._write(
                             root / "skipped.json",
-                            json.dumps({s: v for s, v in skipped.items() if s in present}, sort_keys=True),
+                            json.dumps({s: v for s, v in skipped.items() if s in paths}, sort_keys=True),
                         )
             finished = indexer._read_json(root / "setup.json", {}).get("finished")
             cutoff = mirror.parse_time(finished).timestamp() if finished else None
@@ -632,13 +645,13 @@ class Daemon:
                 1, low=True
             ) as pool:  # parsing at low priority, the commit per session so a Stop hook is not held up
                 duty = pool.duty()
-                for path in sorted(projects_dir().glob("*/*.jsonl")):
+                for sid, path in paths.items():
                     try:
-                        if not (root / "sessions" / path.stem / "meta.json").exists() and (
+                        if not (root / "sessions" / sid / "meta.json").exists() and (
                             cutoff is None or path.stat().st_mtime <= cutoff
                         ):
                             continue
-                        self.index_low(path.stem, pool, duty, front=False)
+                        self.index_low(sid, pool, duty, front=False, path=path)
                     except (OSError, indexer.SessionNotFound):
                         pass
             with self.writing:

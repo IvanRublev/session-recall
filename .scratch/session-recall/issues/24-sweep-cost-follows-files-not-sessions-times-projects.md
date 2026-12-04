@@ -17,21 +17,43 @@
 
 **Acceptance criteria:**
 
-- [ ] A sweep over 10 indexed unchanged sessions and a sweep over 50 indexed unchanged sessions run the same number of globs over the projects folder (asserted by counting the calls of `indexer.list_jsonl`, which is 1 per sweep), and neither calls `indexer.find_jsonl`.
-- [ ] A session indexed by a Stop hook after the sweep begins and before the sweep takes the lock for its listing is not removed (the hook's indexing runs between sweep start and the locked listing).
-- [ ] A session folder with no `meta.json` and no JSONL in the listing is left in place, and the sweep's result for it equals the old sweep's.
-- [ ] A sweep over unchanged sessions re-indexes none of them and writes no `meta.json`.
-- [ ] A JSONL that gained a line before its turn in the sweep is re-indexed by that sweep, and `indexer.find_jsonl` patched to raise is not reached (on a fixture with no forks).
-- [ ] A JSONL created after the sweep's listing is not indexed by that sweep and is indexed by the next one.
-- [ ] A JSONL deleted after the listing and before its turn is skipped; the sweep finishes with no traceback logged and the session is removed by the next sweep.
-- [ ] A session whose JSONL was deleted is removed with its index documents, its vectors and its skip record, as before.
-- [ ] A session whose JSONL moved to another project folder is not removed and is indexed again from the new path with its session id unchanged.
-- [ ] After a sweep over a moved JSONL, its `meta.json` holds the new path and `collect_stopped` stats the new path without error.
-- [ ] Deciding which sessions are gone opens no `meta.json` (asserted by counting reads in that step, on a sweep where no session is gone: zero). The removal of a gone session reads what it read before.
-- [ ] Two JSONLs with one stem in two project folders: the sweep indexes the one `find_jsonl` returns, and the next sweep re-indexes nothing.
-- [ ] With the projects folder missing the sweep removes no session.
-- [ ] On a fixture with sessions indexed before and after the setup cutoff, `collect_stopped` adds exactly the sessions a full check adds, and opens neither `meta.json` nor `tree.json` of a session whose `meta.json` was written before the cutoff.
-- [ ] `requeue_wanted` over a wanted map of 20 sessions, each with messages still to embed, reads `wanted.json` once (asserted by counting reads).
-- [ ] `requeue_wanted` over 20 wanted sessions calls `indexer.list_jsonl` once, and `indexer.find_jsonl` patched to raise is not reached.
-- [ ] On a fixture of indexed, skipped, deleted and new sessions, the sweep's resulting `sessions/` folders, `skipped.json` and stopped map equal those produced by the sweep before this ticket, apart from a moved JSONL's session (kept, not removed).
-- [ ] Absence check: during a sweep over a fixture with no forks, `indexer.find_jsonl` patched to raise is never reached.
+- [x] A sweep over 10 indexed unchanged sessions and a sweep over 50 indexed unchanged sessions run the same number of globs over the projects folder (asserted by counting the calls of `indexer.list_jsonl`, which is 1 per sweep), and neither calls `indexer.find_jsonl`.
+  > 2026-12-04 13:59+0100 test_a_sweep_lists_the_jsonl_files_once_however_many_sessions_it_holds counts list_jsonl (1 for 10 and for 50 sessions) with find_jsonl patched to raise.
+- [x] A session indexed by a Stop hook after the sweep begins and before the sweep takes the lock for its listing is not removed (the hook's indexing runs between sweep start and the locked listing).
+  > 2026-12-04 13:59+0100 test_a_session_indexed_after_the_sweep_began_and_before_its_locked_listing_is_not_removed; the listing is taken inside the writing lock in `Daemon.sweep`.
+- [x] A session folder with no `meta.json` and no JSONL in the listing is left in place, and the sweep's result for it equals the old sweep's.
+  > 2026-12-04 13:59+0100 test_a_session_folder_with_no_meta_json_and_no_jsonl_stays; the gone check needs `meta.json` to exist.
+- [x] A sweep over unchanged sessions re-indexes none of them and writes no `meta.json`.
+  > 2026-12-04 13:59+0100 test_a_sweep_over_unchanged_sessions_indexes_none_and_writes_no_meta_json (Pool.prepare patched to fail, meta.json mtimes equal).
+- [x] A JSONL that gained a line before its turn in the sweep is re-indexed by that sweep, and `indexer.find_jsonl` patched to raise is not reached (on a fixture with no forks).
+  > 2026-12-04 13:59+0100 test_a_jsonl_that_gained_a_line_before_its_turn_is_indexed_by_that_sweep, run with find_jsonl patched to raise.
+- [x] A JSONL created after the sweep's listing is not indexed by that sweep and is indexed by the next one.
+  > 2026-12-04 13:59+0100 test_a_jsonl_created_after_the_listing_waits_for_the_next_sweep.
+- [x] A JSONL deleted after the listing and before its turn is skipped; the sweep finishes with no traceback logged and the session is removed by the next sweep.
+  > 2026-12-04 13:59+0100 test_a_jsonl_deleted_after_the_listing_is_skipped_without_a_traceback_and_removed_by_the_next_sweep (print_exc and print_exception not called).
+- [x] A session whose JSONL was deleted is removed with its index documents, its vectors and its skip record, as before.
+  > 2026-12-04 13:59+0100 test_a_deleted_jsonl_removes_its_session_with_documents_and_skip_record.
+- [x] A session whose JSONL moved to another project folder is not removed and is indexed again from the new path with its session id unchanged.
+  > 2026-12-04 13:59+0100 test_a_jsonl_moved_to_another_project_folder_is_kept_and_indexed_from_the_new_path (sessions.json unchanged).
+- [x] After a sweep over a moved JSONL, its `meta.json` holds the new path and `collect_stopped` stats the new path without error.
+  > 2026-12-04 13:59+0100 Same test: meta.json holds the new path and collect_stopped runs without error.
+- [x] Deciding which sessions are gone opens no `meta.json` (asserted by counting reads in that step, on a sweep where no session is gone: zero). The removal of a gone session reads what it read before.
+  > 2026-12-04 13:59+0100 test_deciding_which_sessions_are_gone_opens_no_meta_json: zero meta.json reads with unchanged and collect_stopped patched out.
+- [x] Two JSONLs with one stem in two project folders: the sweep indexes the one `find_jsonl` returns, and the next sweep re-indexes nothing.
+  > 2026-12-04 13:59+0100 test_two_jsonls_with_one_stem_index_the_one_find_jsonl_returns_and_the_next_sweep_changes_nothing (`by_stem` keeps the first sorted path).
+- [x] With the projects folder missing the sweep removes no session.
+  > 2026-12-04 13:59+0100 test_a_missing_projects_folder_removes_no_session.
+- [x] On a fixture with sessions indexed before and after the setup cutoff, `collect_stopped` adds exactly the sessions a full check adds, and opens neither `meta.json` nor `tree.json` of a session whose `meta.json` was written before the cutoff.
+  > 2026-12-04 13:59+0100 test_collect_stopped_adds_what_a_full_check_adds_and_opens_nothing_of_a_session_written_before_setup (meta.json stat-ed against the cutoff; no read of the early session).
+- [x] `requeue_wanted` over a wanted map of 20 sessions, each with messages still to embed, reads `wanted.json` once (asserted by counting reads).
+  > 2026-12-04 13:59+0100 test_requeue_wanted_reads_the_wanted_map_and_lists_the_jsonl_files_once: read_wanted called once for 20 entries.
+- [x] `requeue_wanted` over 20 wanted sessions calls `indexer.list_jsonl` once, and `indexer.find_jsonl` patched to raise is not reached.
+  > 2026-12-04 13:59+0100 Same test: list_jsonl called once, find_jsonl patched to raise, schedule receives each listed path.
+- [x] On a fixture of indexed, skipped, deleted and new sessions, the sweep's resulting `sessions/` folders, `skipped.json` and stopped map equal those produced by the sweep before this ticket, apart from a moved JSONL's session (kept, not removed).
+  > 2026-12-04 13:59+0100 test_the_sweep_leaves_the_same_state_as_before_on_indexed_skipped_deleted_and_new_sessions; moved-file case in the moved test.
+- [x] Absence check: during a sweep over a fixture with no forks, `indexer.find_jsonl` patched to raise is never reached.
+  > 2026-12-04 13:59+0100 Every sweep test runs with find_jsonl patched to raise via counted_sweep (no forks); the full suite passes except one load-dependent flake of test_summaries that passes alone.
+
+> Acceptance criteria gate: passed 2026-12-04 14:01+0100
+> Agentic self-review gate: passed 2026-12-04 14:01+0100
+> Visual design gate: no-ui 2026-12-04 14:01+0100

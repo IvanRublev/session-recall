@@ -1,5 +1,5 @@
 # Shared by hook.sh, skill.sh and setup.sh.
-NOTICE='session-recall: not set up yet. Run /session-recall setup (downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword).'
+NOTICE='session-recall: not set up yet. Run /reload-plugins, then /session-recall setup (downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword).'
 DATA=${SESSION_RECALL_DATA:-$HOME/.claude/session-recall}
 
 # Setup counts as finished once it has written its finish record.

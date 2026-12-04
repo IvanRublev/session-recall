@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 NOTICE = (
-    "session-recall: not set up yet. Run /session-recall setup "
+    "session-recall: not set up yet. Run /reload-plugins first if /session-recall is unknown, then /session-recall setup "
     "(downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword)."
 )
 

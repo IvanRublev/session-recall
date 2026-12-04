@@ -32,6 +32,19 @@ def find_jsonl(sid):
     raise SessionNotFound(sid) from None
 
 
+def list_jsonl():
+    """Every session JSONL under the projects folder, sorted by path: the one listing a sweep works from."""
+    return sorted(projects_dir().glob("*/*.jsonl"))
+
+
+def by_stem(listing):
+    """{session id: path} of a listing; with one stem in two project folders, the first path, the one `find_jsonl` picks."""
+    found = {}
+    for path in listing:
+        found.setdefault(path.stem, path)
+    return found
+
+
 def _read_json(path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -128,9 +141,12 @@ def _holder_of(folder):
     return (folder.name, mirror.parse_time(meta["first_ts"]), birth), {n["node_id"] for n in tree["structure"]}
 
 
-def _same(sid, stat):
-    """True when the modification time and size in the session's `meta.json` are those of `stat`."""
+def _same(sid, stat, path=None):
+    """True when the modification time and size in the session's `meta.json` are those of `stat` and, given `path`, its
+    `jsonl` is that path (a moved file keeps its mtime and size)."""
     meta = _read_json(data_dir() / "sessions" / sid / "meta.json", {})
+    if path is not None and meta.get("jsonl") != str(path):
+        return False
     return (meta.get("mtime"), meta.get("size")) == (stat.st_mtime_ns, stat.st_size)
 
 
@@ -166,10 +182,12 @@ def _recorded_skip(sid, stat):
     return _skip(found[2], stat) if found and tuple(found[:2]) == (stat.st_mtime_ns, stat.st_size) else None
 
 
-def unchanged(sid):
-    """True when the session is indexed and its JSONL has not changed since."""
+def unchanged(sid, path=None):
+    """True when the session is indexed and its JSONL has not changed since. `path` is the session's JSONL when the caller
+    already found it."""
     try:
-        return _same(sid, find_jsonl(sid).stat())
+        path = path or find_jsonl(sid)
+        return _same(sid, path.stat(), path)
     except (OSError, SessionNotFound):
         return False
 
@@ -181,7 +199,7 @@ def prepare(sid, force=False, path=None):
     path = Path(path) if path else find_jsonl(sid)
     try:
         stat = path.stat()
-        if not force and _same(sid, stat):
+        if not force and _same(sid, stat, path):
             return "unchanged"
         recorded = None if force else _recorded_skip(sid, stat)
         if recorded:
@@ -446,14 +464,18 @@ def message_count(sid):
         return 0
 
 
-def messages_of(sid):
+def messages_of(sid, path=None):
     """(has a typed prompt after setup, [(node line, message line, text)]) of the kept nodes of an indexed session.
+    `path` is the session's JSONL when the caller already found it.
 
     A message is a typed prompt or a Claude text message, identified by its JSONL line.
     """
     tree = _read_json(data_dir() / "sessions" / sid / "tree.json", {})
     kept = {n["node_id"] for n in tree.get("structure", [])}
-    raw = find_jsonl(sid).read_bytes().split(b"\n")
+    try:
+        raw = (path or find_jsonl(sid)).read_bytes().split(b"\n")
+    except FileNotFoundError:  # deleted since the caller listed it
+        raise SessionNotFound(sid) from None
     nodes = mirror.nodes_of(mirror.parse(raw), len(raw), sid)
     finished = _read_json(data_dir() / "setup.json", {}).get("finished")
     after = bool(finished) and any(mirror.parse_time(n["time"]) > mirror.parse_time(finished) for n in nodes)

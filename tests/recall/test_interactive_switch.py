@@ -28,7 +28,7 @@ OFF = (
 ON = "session-recall: interactive recall is on."
 STATE_OFF = "session-recall: interactive recall is off."
 NOTICE = (
-    "session-recall: not set up yet. Run /session-recall setup (downloads a 547 MB model from Hugging Face "
+    "session-recall: not set up yet. Run /reload-plugins first if /session-recall is unknown, then /session-recall setup (downloads a 547 MB model from Hugging Face "
     "and indexes your past sessions by keyword)."
 )
 USAGE = "Usage: /session-recall interactive [on|off|status]"

@@ -189,7 +189,7 @@ In Claude Code:
 
 The plugin installs the skill and its hooks. To pick up new releases later, run `/plugin marketplace update session-recall`.
 
-Then run setup once:
+Then run `/reload-plugins` to load the plugin, and run setup once:
 
 ```
 /session-recall setup

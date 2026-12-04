@@ -1,5 +1,7 @@
 """Keyword index: one tantivy document per typed prompt and Claude text message."""
 
+import json
+import os
 import re
 
 import tantivy
@@ -25,15 +27,64 @@ def _index():
     return tantivy.Index(builder.build(), path=str(_path()))
 
 
+def _sids_path():
+    return data_dir() / "keyword-sids.json"
+
+
+def _read_sids():
+    """The session ids `keyword-sids.json` lists, or None when it is absent, unreadable or not a list of strings."""
+    try:
+        listed = json.loads(_sids_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return set(listed) if isinstance(listed, list) and all(isinstance(s, str) for s in listed) else None
+
+
+def _write_sids(sids):
+    path = _sids_path()
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(sorted(sids)), encoding="utf-8")
+    os.replace(str(tmp), str(path))
+
+
+def _crash(point):
+    if os.environ.get("SESSION_RECALL_TEST_CRASH") == point:
+        os._exit(9)  # test seam: a daemon killed at this point of a keyword write
+
+
+def _scan(index):
+    """The session ids of every document, the repair path for a missing `keyword-sids.json`.
+
+    shortcut: fetches every document, so the cost grows with messages; matters on a large index whose file is lost.
+    """
+    searcher = index.searcher()
+    return {searcher.doc(a)["sid"][0] for _, a in searcher.search(tantivy.Query.all_query(), searcher.num_docs).hits}
+
+
+def _list_before_commit(index, sids):
+    """Adds `sids` to the file before the commit that makes their documents visible. A missing file is not
+    created while the index holds documents, since the list would lack the old sessions; `keep_only` rebuilds it."""
+    listed = _read_sids()
+    if listed is None:
+        if index.searcher().num_docs:
+            return
+        listed = set()
+    if not set(sids) <= listed:
+        _write_sids(listed | set(sids))
+
+
 def replace_sessions(sessions):
     """Makes each message list in `sessions`, [(sid, [(jsonl line, text)])], that session's documents. One commit."""
-    writer = _index().writer(heap_size=15_000_000, num_threads=1)
+    index = _index()
+    _list_before_commit(index, [sid for sid, _ in sessions])
+    writer = index.writer(heap_size=15_000_000, num_threads=1)
     for sid, messages in sessions:
         writer.delete_documents("sid", sid)
         for line, text in messages:
             key = "%s:%d" % (sid, line)
             writer.delete_documents("key", key)
             writer.add_document(tantivy.Document(body=text[:BODY_CHARS], sid=sid, line=line, key=key))
+    _crash("sids-before-commit")
     writer.commit()
 
 
@@ -45,26 +96,33 @@ def delete_session(sid):
     writer = _index().writer(heap_size=15_000_000, num_threads=1)
     writer.delete_documents("sid", sid)
     writer.commit()
+    _crash("commit-before-sids")
+    listed = _read_sids()
+    if listed and sid in listed:
+        _write_sids(listed - {sid})
 
 
 def keep_only(sids):
-    """Deletes the documents of every session not in `sids`.
-
-    shortcut: reads every stored sid into memory, switch to a terms dictionary walk past ~1M messages.
-    """
+    """Deletes the documents of every session not in `sids`, finding them in `keyword-sids.json`."""
     if not _path().exists():
         return
     index = _index()
-    searcher = index.searcher()
-    if searcher.num_docs == 0:
+    if index.searcher().num_docs == 0:
         return
-    held = {searcher.doc(a)["sid"][0] for _, a in searcher.search(tantivy.Query.all_query(), searcher.num_docs).hits}
-    if held <= set(sids):
+    held = _read_sids()
+    if held is None:
+        held = _scan(index)
+        _write_sids(held)
+    stale = held - set(sids)
+    if not stale:
         return
     writer = index.writer(heap_size=15_000_000, num_threads=1)
-    for sid in held - set(sids):
+    for sid in stale:
         writer.delete_documents("sid", sid)
+    _crash("sids-before-commit")
     writer.commit()
+    _crash("commit-before-sids")
+    _write_sids(held - stale)
 
 
 def doc_count():

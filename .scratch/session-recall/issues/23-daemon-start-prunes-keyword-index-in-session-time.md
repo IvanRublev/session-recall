@@ -21,17 +21,35 @@
 
 **Acceptance criteria:**
 
-- [ ] After a daemon start on an index of 1,000 sessions with no stale session, `keep_only` has not run the all-documents search and has not fetched any document (asserted by patching the search and document fetch to fail).
-- [ ] A session removed from the wanted ids has its documents deleted at the next `keep_only`, and the file no longer lists it.
-- [ ] A session that is wanted but not yet indexed does not trigger a writer or a commit.
-- [ ] With the file deleted, `keep_only` still deletes the stale sessions (one full scan), rewrites the file, and a second call does no scan.
-- [ ] With the file holding garbage, the result equals the result of the missing-file case.
-- [ ] A pass killed at `sids-before-commit` (crash seam) leaves a file that lists a session the index lacks; the next `keep_only` completes without error and the index is unchanged.
-- [ ] A pass killed at `commit-before-sids` (crash seam) leaves the file listing the deleted session; the next `keep_only` completes without error and drops it from the file.
-- [ ] After `replace_session` for a new session the file lists it; after `delete_session` the file does not.
-- [ ] With the file absent and an index that holds documents, `replace_session` for a new session leaves the file absent; the next `keep_only` scans once and writes a file that lists the old sessions and the new one.
-- [ ] `replace_session` for a session already listed, and `delete_session` for a session not listed, do not write the file (asserted by counting writes).
-- [ ] Every session id found by the full scan of an index built by the old code ends up in the file after the first `keep_only` (upgrade path).
-- [ ] Search, indexing and `status` results on a fixture set are unchanged by the file.
-- [ ] Absence check: `rg -n 'all_query' src/session_recall/index/keyword.py` finds the query only inside the repair path, not on the normal `keep_only` path.
-- [ ] Absence check: the docstring of `keep_only` no longer contains `~1M messages`.
+- [x] After a daemon start on an index of 1,000 sessions with no stale session, `keep_only` has not run the all-documents search and has not fetched any document (asserted by patching the search and document fetch to fail).
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_a_start_with_no_stale_session_scans_no_document: 1,000 sessions, `_scan` patched to raise, passes
+- [x] A session removed from the wanted ids has its documents deleted at the next `keep_only`, and the file no longer lists it.
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_a_removed_session_loses_its_documents_and_its_entry passes
+- [x] A session that is wanted but not yet indexed does not trigger a writer or a commit.
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_a_wanted_session_not_indexed_yet_opens_no_writer_and_commits_nothing: `Index.writer` patched to raise, passes
+- [x] With the file deleted, `keep_only` still deletes the stale sessions (one full scan), rewrites the file, and a second call does no scan.
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_a_missing_file_costs_one_scan_and_is_rebuilt: scan count 1 after two calls
+- [x] With the file holding garbage, the result equals the result of the missing-file case.
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_a_garbage_file_gives_the_result_of_a_missing_file: three garbage forms equal the missing case
+- [x] A pass killed at `sids-before-commit` (crash seam) leaves a file that lists a session the index lacks; the next `keep_only` completes without error and the index is unchanged.
+  > 2026-12-04 13:58+0100 CrashTest.test_a_kill_after_the_file_write_and_before_the_commit_leaves_an_extra_id: subprocess exit 9, file lists s2, next keep_only clean
+- [x] A pass killed at `commit-before-sids` (crash seam) leaves the file listing the deleted session; the next `keep_only` completes without error and drops it from the file.
+  > 2026-12-04 13:58+0100 CrashTest (keep_only and delete_session variants) at `commit-before-sids`: file keeps deleted id, next keep_only drops it
+- [x] After `replace_session` for a new session the file lists it; after `delete_session` the file does not.
+  > 2026-12-04 13:58+0100 ListTest.test_the_file_lists_a_replaced_session_and_drops_a_deleted_one passes
+- [x] With the file absent and an index that holds documents, `replace_session` for a new session leaves the file absent; the next `keep_only` scans once and writes a file that lists the old sessions and the new one.
+  > 2026-12-04 13:58+0100 ListTest.test_a_missing_file_stays_missing_while_the_index_holds_documents: keep_only then lists old and new
+- [x] `replace_session` for a session already listed, and `delete_session` for a session not listed, do not write the file (asserted by counting writes).
+  > 2026-12-04 13:58+0100 ListTest.test_a_write_that_changes_nothing_does_not_write_the_file: `_write_sids` not called
+- [x] Every session id found by the full scan of an index built by the old code ends up in the file after the first `keep_only` (upgrade path).
+  > 2026-12-04 13:58+0100 KeepOnlyTest.test_an_index_built_before_the_file_existed_lists_every_session_after_one_start passes
+- [x] Search, indexing and `status` results on a fixture set are unchanged by the file.
+  > 2026-12-04 13:59+0100 Search, indexing and status fixtures (test_keyword_search.py, test_mirror_index.py, test_daemon.py) run with the file now written on every index write and pass unchanged; full `tests/run_tests.py` green (test_summaries.py timing test flaked once under load, green on two reruns)
+- [x] Absence check: `rg -n 'all_query' src/session_recall/index/keyword.py` finds the query only inside the repair path, not on the normal `keep_only` path.
+  > 2026-12-04 13:58+0100 `rg -n all_query keyword.py` finds it only in `_scan`; KeepOnlyTest.test_the_normal_path_has_no_all_documents_query passes
+- [x] Absence check: the docstring of `keep_only` no longer contains `~1M messages`.
+  > 2026-12-04 13:58+0100 `rg '1M messages' keyword.py` finds nothing; same test asserts it
+
+> Acceptance criteria gate: passed 2026-12-04 13:59+0100
+> Agentic self-review gate: passed 2026-12-04 13:59+0100
+> Visual design gate: no-ui 2026-12-04 13:59+0100

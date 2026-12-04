@@ -22,6 +22,6 @@
 - [x] [20](issues/20-setup-indexes-history-on-all-cores.md) Setup indexes history on all cores; later indexing stays under 30%
 - [x] [21](issues/21-vector-search-memory-mapped.md) Vector search reads memory-mapped segments, at most about 100 MB of RAM
 - [x] [22](issues/22-status-counts-noninformative-skipped-sessions.md) Status shows how many sessions indexing skipped as noninformative
-- [ ] [23](issues/23-daemon-start-prunes-keyword-index-in-session-time.md) Daemon start prunes the keyword index in time that grows with sessions, not messages
-- [ ] [24](issues/24-sweep-cost-follows-files-not-sessions-times-projects.md) The sweep's cost follows the number of JSONL files, not sessions times project folders
-- [ ] [25](issues/25-daemon-start-prunes-vectors-in-session-time.md) Daemon start prunes the vector segments without loading their ids
+- [x] [23](issues/23-daemon-start-prunes-keyword-index-in-session-time.md) Daemon start prunes the keyword index in time that grows with sessions, not messages
+- [x] [24](issues/24-sweep-cost-follows-files-not-sessions-times-projects.md) The sweep's cost follows the number of JSONL files, not sessions times project folders
+- [x] [25](issues/25-daemon-start-prunes-vectors-in-session-time.md) Daemon start prunes the vector segments without loading their ids

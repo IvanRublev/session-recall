@@ -67,7 +67,14 @@ class SegmentTest(StoreCase):
         vectors.append(self.data, numpy.array([[1, 5, 5, 0]]), numpy.array([unit(2)]))
         self.assertEqual(
             sorted(p.name for p in (self.data / "vectors").iterdir()),
-            ["chunks-000.ids.npy", "chunks-000.npy", "chunks-001.ids.npy", "chunks-001.npy"],
+            [
+                "chunks-000.ids.npy",
+                "chunks-000.npy",
+                "chunks-000.owners.json",
+                "chunks-001.ids.npy",
+                "chunks-001.npy",
+                "chunks-001.owners.json",
+            ],
         )
         rows = numpy.load(str(self.data / "vectors" / "chunks-000.npy"))
         ids = numpy.load(str(self.data / "vectors" / "chunks-000.ids.npy"))
