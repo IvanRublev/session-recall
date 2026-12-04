@@ -1,5 +1,6 @@
 """The Haiku runner: one `claude -p` call per request, its failures sorted into kinds (design section 3.1),
 and the pause record `haiku.json` in the data folder, which only the daemon writes."""
+
 import json
 import os
 import queue
@@ -19,7 +20,7 @@ _LOGIN = re.compile(r"/login|OAuth|\b401\b|invalid api key|not logged in", re.I)
 
 
 class HaikuError(Exception):
-    """`kind`: `limit` (`until`: reset epoch), `login`, `missing`, `timeout` or `malformed`."""
+    """`kind`: `limit` (`until`: reset epoch), `login`, `missing`, `timeout`, `malformed` or `cancelled` (explicit.py)."""
 
     def __init__(self, kind, until=None):
         super().__init__(kind)
@@ -27,8 +28,23 @@ class HaikuError(Exception):
 
 
 def _argv(exe, system_prompt, schema, *output):
-    return [exe, "-p", "--no-session-persistence", "--model", "haiku", "--safe-mode", "--effort", "medium",
-            "--system-prompt", system_prompt, "--tools", "", "--json-schema", json.dumps(schema), *output]
+    return [
+        exe,
+        "-p",
+        "--no-session-persistence",
+        "--model",
+        "haiku",
+        "--safe-mode",
+        "--effort",
+        "medium",
+        "--system-prompt",
+        system_prompt,
+        "--tools",
+        "",
+        "--json-schema",
+        json.dumps(schema),
+        *output,
+    ]
 
 
 def _env():
@@ -63,9 +79,15 @@ def run(system_prompt, schema, text, call=None, retry=False):
     if exe is None:
         raise HaikuError("missing") from None
     try:
-        done = subprocess.run(_argv(exe, system_prompt, schema, "--output-format", "json"), input=text,
-                              capture_output=True, text=True, encoding="utf-8", env=_env(),
-                              timeout=float(config.get("haiku_timeout_s")))  # a timeout kills the child
+        done = subprocess.run(
+            _argv(exe, system_prompt, schema, "--output-format", "json"),
+            input=text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_env(),
+            timeout=float(config.get("haiku_timeout_s")),
+        )  # a timeout kills the child
     except subprocess.TimeoutExpired:
         if call:
             usage.call(call, None, True, retry)
@@ -102,9 +124,21 @@ class Stream:
         self.errors = tempfile.TemporaryFile()
         try:
             self.proc = subprocess.Popen(
-                _argv(exe, self.system_prompt, self.schema, "--input-format", "stream-json", "--output-format",
-                      "stream-json", "--verbose"),
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors, env=_env())
+                _argv(
+                    exe,
+                    self.system_prompt,
+                    self.schema,
+                    "--input-format",
+                    "stream-json",
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
+                ),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self.errors,
+                env=_env(),
+            )
         except FileNotFoundError:
             raise HaikuError("missing") from None
         self.lines = queue.Queue()
@@ -210,7 +244,8 @@ def paused():
 
 
 def waiting():
-    """True while Haiku work must not start: before the reset of a limit, before the next try after a login failure."""
+    """True while Haiku work must not start: before the reset of a limit, before the next try after a login failure,
+    while the CLI is missing."""
     state = paused()
     return bool(state) and (state["kind"] == "missing" or state["until"] > time.time())
 
@@ -234,7 +269,9 @@ def describe():
     if not state:
         return None
     if state["kind"] == "limit":
-        return "Haiku paused by the usage limit until %s." % time.strftime("%Y-%m-%d %H:%M", time.localtime(state["until"]))
+        return "Haiku paused by the usage limit until %s." % time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(state["until"])
+        )
     if state["kind"] == "login":
         return "claude login expired: run claude /login. Haiku summaries are paused."
     return "claude CLI not found. Haiku summaries are paused."

@@ -1,4 +1,5 @@
 """Explicit keyword search: rank the indexed sessions and print the top 10 (design sections 5 and 6.1)."""
+
 from datetime import datetime, timezone
 
 from . import config, explicit, keyword, mirror, vectors
@@ -84,9 +85,15 @@ def rank(query, current_sid=None, embed=None, limit=SHOWN):
             best[sid] = (found[0][1] * (PROJECT_BOOST if meta.get("project") == project else 1), meta)
     by_vector = _vector_scores(query, project)
     lists = [_ranks(best), _ranks(by_vector)]
-    final = [(sum(1 / (RRF_K + r[sid]) for r in lists if sid in r)
-              * _decay((best.get(sid) or by_vector[sid])[1]["last_prompt_time"], now), sid, (best.get(sid) or by_vector[sid])[1])
-             for sid in set(best) | set(by_vector)]
+    final = [
+        (
+            sum(1 / (RRF_K + r[sid]) for r in lists if sid in r)
+            * _decay((best.get(sid) or by_vector[sid])[1]["last_prompt_time"], now),
+            sid,
+            (best.get(sid) or by_vector[sid])[1],
+        )
+        for sid in set(best) | set(by_vector)
+    ]
     return sorted(final, key=lambda row: (-row[0], row[1]))[:limit]
 
 
@@ -98,10 +105,17 @@ def _first_prompt(sid):
 
 def _top(rows):
     return "\n".join(
-        "%d. %s  %s  %s  %.4f  [%s]" % (
-            n, mirror.parse_time(meta["first_ts"]).astimezone().strftime("%Y-%m-%d"),
-            meta["project"], _first_prompt(sid), score, sid)
-        for n, (score, sid, meta) in enumerate(rows, 1))
+        "%d. %s  %s  %s  %.4f  [%s]"
+        % (
+            n,
+            mirror.parse_time(meta["first_ts"]).astimezone().strftime("%Y-%m-%d"),
+            meta["project"],
+            _first_prompt(sid),
+            score,
+            sid,
+        )
+        for n, (score, sid, meta) in enumerate(rows, 1)
+    )
 
 
 def run(query, current_sid=None, embed=None, send=None, want=None):

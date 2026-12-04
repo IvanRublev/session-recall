@@ -1,4 +1,5 @@
 """Black-box seam: runs hook commands and the skill command in an isolated environment."""
+
 import json
 import os
 import shutil
@@ -12,23 +13,49 @@ import venv
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-NOTICE = ("session-recall: not set up yet. Run /session-recall setup "
-          "(downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword).")
+NOTICE = (
+    "session-recall: not set up yet. Run /session-recall setup "
+    "(downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword)."
+)
 
 
 def _tantivy_dir():
     path = Path(tempfile.gettempdir()) / "session-recall-test-tantivy-0.25.1"
     if not (path / "tantivy").exists():
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--only-binary=:all:",
-                        "--target", str(path), "tantivy==0.25.1"], check=True)
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "--only-binary=:all:",
+                "--target",
+                str(path),
+                "tantivy==0.25.1",
+            ],
+            check=True,
+        )
     return path
 
 
 def _fastembed_dir():
     path = Path(tempfile.gettempdir()) / "session-recall-test-fastembed-0.7.4"
     if not (path / "fastembed").exists():
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--only-binary=:all:",
-                        "--target", str(path), "fastembed==0.7.4"], check=True)
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "--only-binary=:all:",
+                "--target",
+                str(path),
+                "fastembed==0.7.4",
+            ],
+            check=True,
+        )
     return path
 
 
@@ -39,6 +66,7 @@ def model_cache():
     done = data / "downloaded"
     if not done.exists():
         from session_recall import model
+
         old = os.environ.get("SESSION_RECALL_DATA")
         os.environ["SESSION_RECALL_DATA"] = str(data)
         try:
@@ -75,14 +103,17 @@ class FakeClaude:
     def can(self, structured_output, match="", usage=None, cost=0):
         """Reply with `structured_output` when `match` occurs in the call's args or stdin, with the envelope's
         `usage` (the four token counts) and `total_cost_usd`."""
-        self.rules.append({"match": match, "structured_output": structured_output, "usage": usage, "total_cost_usd": cost})
+        self.rules.append(
+            {"match": match, "structured_output": structured_output, "usage": usage, "total_cost_usd": cost}
+        )
         (self.state / "rules.json").write_text(json.dumps(self.rules))
 
     def replay(self, data, haiku):
         """Answer every call from the Haiku recordings in the folder `haiku`, mapping the ids of the plugin's messages
         back to the sessions and nodes indexed in the data folder `data` (tests/haiku_replay.py)."""
-        (self.state / "replay.json").write_text(json.dumps({"tests": str(Path(__file__).parent), "data": str(data),
-                                                            "haiku": str(haiku)}))
+        (self.state / "replay.json").write_text(
+            json.dumps({"tests": str(Path(__file__).parent), "data": str(data), "haiku": str(haiku)})
+        )
 
     def usage_limit(self, reset_epoch):
         (self.state / "usage_limit").write_text(str(reset_epoch))
@@ -90,7 +121,9 @@ class FakeClaude:
     def fail(self, mode, times=None, usage=None, cost=0):
         """The next `times` calls (all when None) end as `mode`: `login` (expired login), `hang` or `malformed`.
         A `login` envelope carries `usage` and `cost`; a `hang` reports `usage` before it hangs."""
-        (self.state / "fail.json").write_text(json.dumps({"mode": mode, "times": times, "usage": usage, "total_cost_usd": cost}))
+        (self.state / "fail.json").write_text(
+            json.dumps({"mode": mode, "times": times, "usage": usage, "total_cost_usd": cost})
+        )
 
     def recover(self):
         (self.state / "fail.json").unlink(missing_ok=True)
@@ -131,8 +164,7 @@ class Env:
             pass
 
     def env(self, **extra):
-        base = {k: v for k, v in os.environ.items()
-                if not k.startswith(("CLAUDE", "SESSION_RECALL"))}
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "SESSION_RECALL"))}
         base.update(
             HOME=str(self.home),
             CLAUDE_CONFIG_DIR=str(self.claude_dir),
@@ -160,30 +192,56 @@ class Env:
             (site / "fastembed.pth").write_text(str(_fastembed_dir()) + "\n")
             (self.data / "models").symlink_to(model_cache() / "models")
         if install_requirements:
-            subprocess.run([str(self.venv_python), "-m", "pip", "install", "--only-binary=:all:",
-                            "-r", str(REPO / "requirements.txt")], check=True)
+            subprocess.run(
+                [
+                    str(self.venv_python),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--only-binary=:all:",
+                    "-r",
+                    str(REPO / "requirements.txt"),
+                ],
+                check=True,
+            )
         (self.data / "setup.json").write_text(json.dumps({"finished": "2026-01-01T00:00:00+0000"}))
 
     def hook_commands(self):
         """{event: [(command, is_async), ...]} from hooks/hooks.json."""
         hooks = json.loads((REPO / "hooks" / "hooks.json").read_text())["hooks"]
-        return {event: [(h["command"], h.get("async", False))
-                        for group in groups for h in group["hooks"]]
-                for event, groups in hooks.items()}
+        return {
+            event: [(h["command"], h.get("async", False)) for group in groups for h in group["hooks"]]
+            for event, groups in hooks.items()
+        }
 
     def run_hook(self, event, payload=None, nth=0, **extra_env):
         command = self.hook_commands()[event][nth][0]
-        return subprocess.run(["/bin/sh", "-c", command], input=json.dumps(payload or {}),
-                              capture_output=True, text=True, env=self.env(**extra_env))
+        return subprocess.run(
+            ["/bin/sh", "-c", command],
+            input=json.dumps(payload or {}),
+            capture_output=True,
+            text=True,
+            env=self.env(**extra_env),
+        )
 
     def run_skill(self, *args, **extra_env):
-        return subprocess.run(["bash", str(REPO / "scripts" / "skill.sh"), *args],
-                              capture_output=True, text=True, env=self.env(**extra_env))
+        return subprocess.run(
+            ["bash", str(REPO / "scripts" / "skill.sh"), *args],
+            capture_output=True,
+            text=True,
+            env=self.env(**extra_env),
+        )
 
     def run_claude(self, *args, stdin="", **extra_env):
         env = self.env(**extra_env)
-        return subprocess.run(["claude", *args], input=stdin, capture_output=True, text=True,
-                              env=env, executable=shutil.which("claude", path=env["PATH"]))
+        return subprocess.run(
+            ["claude", *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=env,
+            executable=shutil.which("claude", path=env["PATH"]),
+        )
 
 
 sys.path.insert(0, str(REPO / "src"))

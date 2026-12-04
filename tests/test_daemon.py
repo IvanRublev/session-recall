@@ -33,8 +33,12 @@ def wait_for(condition, seconds=20):
 
 class DaemonCase(base.IndexCase):
     def run_py(self, code, **extra):
-        return subprocess.run([str(self.env.venv_python), "-c", "import sys; sys.path.insert(0, %r)\n%s" % (SRC, code)],
-                              capture_output=True, text=True, env=self.env.env(**extra))
+        return subprocess.run(
+            [str(self.env.venv_python), "-c", "import sys; sys.path.insert(0, %r)\n%s" % (SRC, code)],
+            capture_output=True,
+            text=True,
+            env=self.env.env(**extra),
+        )
 
     def ask(self, op="version", **extra):
         """The daemon's reply to `op`, or None when no daemon answers."""
@@ -71,7 +75,11 @@ class AddressTest(DaemonCase):
 
     def test_long_data_path_puts_the_socket_in_a_private_folder_of_mode_0700(self):
         private = Path(tempfile.mkdtemp(prefix="sr-", dir="/tmp"))
-        self.addCleanup(lambda: [p.unlink() for p in private.glob("*/*")] or [p.rmdir() for p in private.glob("*")] or private.rmdir())
+        self.addCleanup(
+            lambda: (
+                [p.unlink() for p in private.glob("*/*")] or [p.rmdir() for p in private.glob("*")] or private.rmdir()
+            )
+        )
         self.env.data = self.env.data / ("long" * 30)
         self.env.mark_set_up(tantivy=True)
         extra = {"TMPDIR": str(private), "XDG_RUNTIME_DIR": None}
@@ -84,7 +92,11 @@ class AddressTest(DaemonCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "XDG_RUNTIME_DIR applies on Linux only")
     def test_long_data_path_uses_xdg_runtime_dir_on_linux(self):
         runtime = Path(tempfile.mkdtemp(prefix="sr-", dir="/tmp"))
-        self.addCleanup(lambda: [p.unlink() for p in runtime.glob("*/*")] or [p.rmdir() for p in runtime.glob("*")] or runtime.rmdir())
+        self.addCleanup(
+            lambda: (
+                [p.unlink() for p in runtime.glob("*/*")] or [p.rmdir() for p in runtime.glob("*")] or runtime.rmdir()
+            )
+        )
         self.env.data = self.env.data / ("long" * 30)
         self.env.mark_set_up(tantivy=True)
         self.start(XDG_RUNTIME_DIR=str(runtime))
@@ -142,8 +154,12 @@ class StartTest(DaemonCase):
 
     def test_two_hooks_at_once_give_one_daemon(self):
         command = self.env.hook_commands()["SessionStart"][0][0]
-        procs = [subprocess.Popen(["/bin/sh", "-c", command], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  env=self.env.env()) for _ in range(2)]
+        procs = [
+            subprocess.Popen(
+                ["/bin/sh", "-c", command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=self.env.env()
+            )
+            for _ in range(2)
+        ]
         for proc in procs:
             proc.communicate(b"{}")
         wait_for(self.ask)
@@ -157,12 +173,17 @@ class StartTest(DaemonCase):
         self.assertNotEqual(self.start()["pid"], reply["pid"])
 
     def test_daemon_of_another_version_is_replaced_and_the_hook_injects_nothing(self):
-        old = subprocess.Popen([str(self.env.venv_python), "-E", "-s", "-m", "session_recall.daemon", str(self.env.data)],
-                               cwd=SRC, env=self.env.env(SESSION_RECALL_TEST_VERSION="0.0.1"))
+        old = subprocess.Popen(
+            [str(self.env.venv_python), "-E", "-s", "-m", "session_recall.daemon", str(self.env.data)],
+            cwd=SRC,
+            env=self.env.env(SESSION_RECALL_TEST_VERSION="0.0.1"),
+        )
         self.addCleanup(old.kill)
         self.assertEqual(wait_for(self.ask)["version"], "0.0.1")
         self.hook()
-        self.assertEqual(wait_for(lambda: (self.ask() or {}).get("version") == VERSION and self.ask())["version"], VERSION)
+        self.assertEqual(
+            wait_for(lambda: (self.ask() or {}).get("version") == VERSION and self.ask())["version"], VERSION
+        )
         wait_for(lambda: old.poll() is not None)
         time.sleep(1)
         self.assertEqual(len(self.daemons()), 1, self.daemons())
@@ -179,12 +200,15 @@ class IdleTest(DaemonCase):
 
     def test_default_idle_time_is_5_minutes(self):
         from session_recall import config
+
         self.assertEqual(config.DEFAULTS["daemon_idle_minutes"], 5)
 
 
 class RecoveryTest(DaemonCase):
     def two_prompts(self, sid):
-        self.write(sid, [base.user(sid + "-1", "alpha prompt", base.at(0)), base.user(sid + "-2", "beta prompt", base.at(1))])
+        self.write(
+            sid, [base.user(sid + "-1", "alpha prompt", base.at(0)), base.user(sid + "-2", "beta prompt", base.at(1))]
+        )
 
     def restart(self):
         self.ask("exit")
@@ -209,7 +233,9 @@ class RecoveryTest(DaemonCase):
         self.env.run_skill("index", "s1", SESSION_RECALL_TEST_CRASH="before-meta", **base.TZ)
         self.start()
         self.index("s1")
-        self.assertEqual(self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "2")
+        self.assertEqual(
+            self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "2"
+        )
 
     def test_keyword_documents_of_sessions_missing_from_sessions_json_are_deleted(self):
         self.two_prompts("s1")
@@ -218,7 +244,9 @@ class RecoveryTest(DaemonCase):
         wait_for(lambda: self.ask() is None)
         (self.env.data / "sessions.json").write_text("{}")
         self.start()
-        self.assertEqual(self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "0")
+        self.assertEqual(
+            self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "0"
+        )
 
     def test_missing_sessions_json_does_not_wipe_the_keyword_index(self):
         self.two_prompts("s1")
@@ -227,7 +255,9 @@ class RecoveryTest(DaemonCase):
         wait_for(lambda: self.ask() is None)
         (self.env.data / "sessions.json").unlink()
         self.start()
-        self.assertEqual(self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "2")
+        self.assertEqual(
+            self.run_py("from session_recall import keyword; print(keyword.doc_count())").stdout.strip(), "2"
+        )
 
     def test_running_markers_are_deleted_and_results_stay(self):
         pending = self.env.data / "pending"
@@ -240,15 +270,19 @@ class RecoveryTest(DaemonCase):
     @unittest.skipIf(numpy is None, "numpy is not installed here")
     def test_vector_rows_of_sessions_missing_from_sessions_json_are_dropped(self):
         from session_recall import vectors
+
         root = Path(tempfile.mkdtemp(prefix="sr-vec-"))
-        self.addCleanup(lambda: [p.unlink() for p in (root / "vectors").iterdir()] or (root / "vectors").rmdir() or root.rmdir())
+        self.addCleanup(
+            lambda: [p.unlink() for p in (root / "vectors").iterdir()] or (root / "vectors").rmdir() or root.rmdir()
+        )
         (root / "vectors").mkdir()
         numpy.save(str(root / "vectors" / "chunks-000.npy"), numpy.arange(12, dtype="float32").reshape(4, 3))
         numpy.save(str(root / "vectors" / "chunks-000.ids.npy"), numpy.array([[0, 1], [1, 2], [0, 3], [2, 4]]))
         vectors.prune(root, {0, 2})
         self.assertEqual(numpy.load(str(root / "vectors" / "chunks-000.ids.npy")).tolist(), [[0, 1], [0, 3], [2, 4]])
-        self.assertEqual(numpy.load(str(root / "vectors" / "chunks-000.npy")).tolist(),
-                         [[0, 1, 2], [6, 7, 8], [9, 10, 11]])
+        self.assertEqual(
+            numpy.load(str(root / "vectors" / "chunks-000.npy")).tolist(), [[0, 1, 2], [6, 7, 8], [9, 10, 11]]
+        )
 
 
 if __name__ == "__main__":

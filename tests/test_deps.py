@@ -1,4 +1,5 @@
 """The dependency install's progress: one line per package, each package an equal part of the bar."""
+
 import re
 import sys
 import tempfile
@@ -11,11 +12,16 @@ sys.path.insert(0, str(harness.REPO / "src"))
 from session_recall import deps  # noqa: E402
 from session_recall.progress import Status  # noqa: E402
 
-FAKE_PIP = [sys.executable, "-c", (
-    "import sys\n"
-    "for name in ('numpy', 'Onnx_Runtime', 'numpy', 'tokenizers'):\n"  # a repeated name counts once
-    "    print('Collecting ' + name + '==1.0')\n"
-    "print('Installing collected packages: numpy')\n")]
+FAKE_PIP = [
+    sys.executable,
+    "-c",
+    (
+        "import sys\n"
+        "for name in ('numpy', 'Onnx_Runtime', 'numpy', 'tokenizers'):\n"  # a repeated name counts once
+        "    print('Collecting ' + name + '==1.0')\n"
+        "print('Installing collected packages: numpy')\n"
+    ),
+]
 
 
 class InstallTest(unittest.TestCase):
@@ -28,7 +34,9 @@ class InstallTest(unittest.TestCase):
     def run_install(self, command=FAKE_PIP, expected=4):
         (self.dir / "status").write_text("Step 1/5: build Python venv\n")
         status = Status(str(self.dir / "status"))
-        code = deps.install("req.txt", str(self.dir / "pip.log"), self.lines.append, status, command=command, expected=expected)
+        code = deps.install(
+            "req.txt", str(self.dir / "pip.log"), self.lines.append, status, command=command, expected=expected
+        )
         return code, status
 
     def test_each_package_takes_an_equal_part_of_the_bar_and_the_end_shows_100_percent(self):
@@ -41,14 +49,20 @@ class InstallTest(unittest.TestCase):
         self.assertRegex(self.lines[-1], r"^━{29}╸ 100% · tokenizers package$")
 
     def test_a_wheel_from_a_local_folder_counts_by_its_package_name(self):
-        local = [sys.executable, "-c", "print('Processing /tmp/wheels-tantivy-0.25.1/tantivy-0.25.1-cp39-cp39-macosx_11_0_arm64.whl')"]
+        local = [
+            sys.executable,
+            "-c",
+            "print('Processing /tmp/wheels-tantivy-0.25.1/tantivy-0.25.1-cp39-cp39-macosx_11_0_arm64.whl')",
+        ]
         self.run_install(local, expected=1)
         self.assertIn(" · tantivy package", self.lines[0])
 
     def test_the_whole_pip_output_goes_to_the_log_and_only_the_last_bar_line_to_the_status_file(self):
         _, status = self.run_install()
         self.assertIn("Installing collected packages", (self.dir / "pip.log").read_text())
-        self.assertEqual((self.dir / "status").read_text(), "Step 1/5: build Python venv\n\n1/5 " + self.lines[-1] + "\n")
+        self.assertEqual(
+            (self.dir / "status").read_text(), "Step 1/5: build Python venv\n\n1/5 " + self.lines[-1] + "\n"
+        )
 
     def test_a_failed_pip_returns_its_code_and_prints_no_100_percent(self):
         failing = [sys.executable, "-c", "print('Collecting numpy==1.0'); raise SystemExit(3)"]

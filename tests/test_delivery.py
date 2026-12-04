@@ -1,4 +1,5 @@
 """Interactive delivery: the pending result reaches Claude through PreToolUse, Stop or the next prompt (ticket 13)."""
+
 import json
 import os
 import threading
@@ -16,8 +17,12 @@ harness.use_fastembed()
 
 from session_recall import hook  # noqa: E402
 
-RESULT = {"question": "why is the quartz slow", "yes": True, "sessions": ["old1"],
-          "text": 'session-recall: historical context from past sessions, for "why is the quartz slow"\nbody\n'}
+RESULT = {
+    "question": "why is the quartz slow",
+    "yes": True,
+    "sessions": ["old1"],
+    "text": 'session-recall: historical context from past sessions, for "why is the quartz slow"\nbody\n',
+}
 MAYBE = dict(RESULT, yes=False)
 PRE, STOP_SYNC, PROMPT = "PreToolUse", "Stop", "UserPromptSubmit"
 
@@ -173,8 +178,10 @@ class PromptTest(DeliveryCase):
         self.put()
         out = self.fire(PROMPT, prompt="a typed prompt of enough words", prompt_id="x")
         text = context(out, PROMPT)
-        self.assertEqual(text.splitlines()[0],
-                         'session-recall: historical context from past sessions, for your previous question: "why is the quartz slow"')
+        self.assertEqual(
+            text.splitlines()[0],
+            'session-recall: historical context from past sessions, for your previous question: "why is the quartz slow"',
+        )
         self.assertEqual(text.splitlines()[1:], RESULT["text"].splitlines()[1:])
         self.assertEqual((self.pending().exists(), len(self.delivered())), (False, 1))
 
@@ -195,7 +202,10 @@ class PromptTest(DeliveryCase):
     def test_a_result_that_a_typed_prompt_left_behind_is_dropped_when_the_next_search_starts(self):
         self.start(**FAKE)
         self.put()
-        out = self.run_py("from session_recall import ipc; print(ipc.call('recall', sid='cur', prompt=%r, prompt_id='p9'))" % ASK, **FAKE)
+        out = self.run_py(
+            "from session_recall import ipc; print(ipc.call('recall', sid='cur', prompt=%r, prompt_id='p9'))" % ASK,
+            **FAKE,
+        )
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertFalse(self.pending().exists())
         self.assertEqual(self.delivered(), [])

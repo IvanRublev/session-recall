@@ -2,6 +2,7 @@
 
 Runs under the venv's python, before the venv has any package, so it imports the standard library only.
 """
+
 import os
 import re
 import subprocess
@@ -10,9 +11,11 @@ import time
 
 from .progress import Status, bar, left
 
-EXPECTED = 41  # the packages pip resolves for requirements.txt on Python 3.9 (design section 8.2; a newer Python resolves fewer); together they take 90% of the bar
+EXPECTED = 41  # about how many packages pip meets for requirements.txt; only scales the bar, which they fill to 90%
 PACKAGES_SHARE = 0.9  # the last 10% is left for pip to finish; 100% shows when pip exits 0
-SEEN = re.compile(r"^(?:Collecting |Requirement already satisfied: |Processing (?:\S*/)?)([A-Za-z0-9._-]+?)(?:-\d\S*\.whl)?(?:[=<>!~ \[(;]|$)")
+SEEN = re.compile(
+    r"^(?:Collecting |Requirement already satisfied: |Processing (?:\S*/)?)([A-Za-z0-9._-]+?)(?:-\d\S*\.whl)?(?:[=<>!~ \[(;]|$)"
+)
 
 
 def progress_line(done, name, elapsed, expected=EXPECTED, finished=False):
@@ -26,11 +29,23 @@ def progress_line(done, name, elapsed, expected=EXPECTED, finished=False):
 
 def install(requirements, log, out, status, command=None, clock=time.monotonic, expected=EXPECTED):
     """Runs pip, writes all its output to `log` and a progress line to `out` and `status` for each package it meets; returns pip's exit code."""
-    command = command or [sys.executable, "-E", "-s", "-m", "pip", "install", "--disable-pip-version-check",
-                          "--only-binary=:all:", "-r", requirements]
+    command = command or [
+        sys.executable,
+        "-E",
+        "-s",
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--only-binary=:all:",
+        "-r",
+        requirements,
+    ]
     begin, seen, last = clock(), set(), ""
-    with open(log, "w", encoding="utf-8") as sink, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                                                       universal_newlines=True) as pip:
+    with (
+        open(log, "w", encoding="utf-8") as sink,
+        subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True) as pip,
+    ):
         for text in pip.stdout:
             sink.write(text)
             sink.flush()
@@ -51,7 +66,12 @@ def install(requirements, log, out, status, command=None, clock=time.monotonic, 
 
 def main(argv):
     requirements, log = argv
-    return install(requirements, log, lambda line: print(line, flush=True), Status(os.environ.get("SESSION_RECALL_SETUP_STATUS", "")))
+    return install(
+        requirements,
+        log,
+        lambda line: print(line, flush=True),
+        Status(os.environ.get("SESSION_RECALL_SETUP_STATUS", "")),
+    )
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ class SmokeWorkflowTest(unittest.TestCase):
 
     def test_the_model_comes_from_a_cache_keyed_on_the_pinned_revision(self):
         from session_recall import model
+
         self.assertIn("actions/cache@", self.text)
         self.assertIn("HF_REVISION: %s" % model.REVISION, self.text)
         self.assertRegex(self.text, r"key: .*\$\{\{ env\.HF_REVISION \}\}")

@@ -71,16 +71,22 @@ def bash_exe():
 def env(**extra):
     base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "SESSION_RECALL"))}
     base.update(
-        SESSION_RECALL_DATA=posix(DATA), CLAUDE_CONFIG_DIR=posix(CONFIG), CLAUDE_CODE_ENTRYPOINT="cli",
-        CLAUDE_PLUGIN_ROOT=posix(REPO), FAKE_CLAUDE_SCRIPT=posix(REPO / "tests" / "fake_claude.py"),
-        FAKE_CLAUDE_STATE=posix(STATE), PATH=os.pathsep.join([str(BIN), base.get("PATH", "")]))
+        SESSION_RECALL_DATA=posix(DATA),
+        CLAUDE_CONFIG_DIR=posix(CONFIG),
+        CLAUDE_CODE_ENTRYPOINT="cli",
+        CLAUDE_PLUGIN_ROOT=posix(REPO),
+        FAKE_CLAUDE_SCRIPT=posix(REPO / "tests" / "fake_claude.py"),
+        FAKE_CLAUDE_STATE=posix(STATE),
+        PATH=os.pathsep.join([str(BIN), base.get("PATH", "")]),
+    )
     base.update(extra)
     return base
 
 
 def run(cmd, stdin=None, timeout=300, **extra):
-    return subprocess.run(cmd, input=stdin, capture_output=True, encoding="utf-8", errors="replace",
-                          env=env(**extra), timeout=timeout)
+    return subprocess.run(
+        cmd, input=stdin, capture_output=True, encoding="utf-8", errors="replace", env=env(**extra), timeout=timeout
+    )
 
 
 def shown(done):
@@ -115,8 +121,16 @@ def ask(op="version"):
     python = venv_python()
     if python is None:
         return None
-    done = run([python, "-E", "-s", "-c", "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import ipc\n"
-                "print(json.dumps(ipc.call(%r)))" % (str(REPO / "src"), op)])
+    done = run(
+        [
+            python,
+            "-E",
+            "-s",
+            "-c",
+            "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import ipc\n"
+            "print(json.dumps(ipc.call(%r)))" % (str(REPO / "src"), op),
+        ]
+    )
     return json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else None
 
 
@@ -137,6 +151,7 @@ def project_folder(sid):
 
 # ---- phase python: the Python search of scripts/find_python.sh
 
+
 def sr(script):
     """Runs `script` in bash after sourcing find_python.sh, with the repository folder in $REPO_DIR."""
     return run([bash_exe(), "-c", '. "$REPO_DIR/scripts/find_python.sh"\n' + script], REPO_DIR=posix(REPO))
@@ -144,8 +159,11 @@ def sr(script):
 
 def check_timezone():
     summer, winter = (datetime(2026, m, 15, 12).astimezone().utcoffset() for m in (7, 1))
-    check((summer, winter) == (timedelta(hours=2), timedelta(hours=1)), "the timezone is Europe/Berlin",
-          "UTC offsets in July and January: %s, %s" % (summer, winter))
+    check(
+        (summer, winter) == (timedelta(hours=2), timedelta(hours=1)),
+        "the timezone is Europe/Berlin",
+        "UTC offsets in July and January: %s, %s" % (summer, winter),
+    )
 
 
 def phase_python():
@@ -157,62 +175,105 @@ def phase_python():
     - SESSION_RECALL_PYTHON naming a failing interpreter is ignored. Catches: a bad override blocking setup. How: an override that exits 1; the ignoring line is printed and the normal search result is returned.
     """
     check_timezone()
-    found = sr('sr_find_python || { sr_print_tried all; exit 1; }\n'
-               'printf "%s\\n" "${SR_PY[0]}"\n'
-               'sr_probe "${SR_PY[@]}" && echo "is-$SR_OUTPUT"\n'
-               'if [ -n "${RUNNER_TOOL_CACHE:-}" ] && [ "$(sr_system)" = windows ]; then\n'
-               '  tc=$(cygpath -u "$RUNNER_TOOL_CACHE")\n'
-               '  for i in "${!SR_CANDS[@]}"; do sr_select "$i"\n'
-               '    case ${SR_PY[0]} in "$tc"/Python/3.*/x64/python*.exe) echo from-tool-cache ;; esac\n'
-               '  done\n'
-               'fi')
+    found = sr(
+        "sr_find_python || { sr_print_tried all; exit 1; }\n"
+        'printf "%s\\n" "${SR_PY[0]}"\n'
+        'sr_probe "${SR_PY[@]}" && echo "is-$SR_OUTPUT"\n'
+        'if [ -n "${RUNNER_TOOL_CACHE:-}" ] && [ "$(sr_system)" = windows ]; then\n'
+        '  tc=$(cygpath -u "$RUNNER_TOOL_CACHE")\n'
+        '  for i in "${!SR_CANDS[@]}"; do sr_select "$i"\n'
+        '    case ${SR_PY[0]} in "$tc"/Python/3.*/x64/python*.exe) echo from-tool-cache ;; esac\n'
+        "  done\n"
+        "fi"
+    )
     versions = [line[3:] for line in found.stdout.splitlines() if re.fullmatch(r"is-3\.\d+", line)]
-    check(found.returncode == 0 and versions and int(versions[0].split(".")[1]) >= 9, "the search finds Python 3.9 or newer", shown(found))
+    check(
+        found.returncode == 0 and versions and int(versions[0].split(".")[1]) >= 9,
+        "the search finds Python 3.9 or newer",
+        shown(found),
+    )
     interpreter = found.stdout.splitlines()[0]
     if os.name == "nt" and os.environ.get("RUNNER_TOOL_CACHE"):
-        check("from-tool-cache" in found.stdout.splitlines(), "on Windows the RUNNER_TOOL_CACHE entry is among the candidates", shown(found))
+        check(
+            "from-tool-cache" in found.stdout.splitlines(),
+            "on Windows the RUNNER_TOOL_CACHE entry is among the candidates",
+            shown(found),
+        )
     print("     found " + interpreter)
 
-    rejected = sr('p=%s\nd=${p%%/*}\nsr_check "$d/../${d##*/}/${p##*/}"; echo "rc=$? reason=$SR_REASON"' % shlex.quote(interpreter))
-    check("rc=1 reason=path has a .. component" in rejected.stdout, "a candidate path containing .. is rejected", shown(rejected))
+    rejected = sr(
+        'p=%s\nd=${p%%/*}\nsr_check "$d/../${d##*/}/${p##*/}"; echo "rc=$? reason=$SR_REASON"'
+        % shlex.quote(interpreter)
+    )
+    check(
+        "rc=1 reason=path has a .. component" in rejected.stdout,
+        "a candidate path containing .. is rejected",
+        shown(rejected),
+    )
 
     if os.name != "nt":
-        planted = sr('d=$(mktemp -d); chmod 775 "$d"\n'
-                     'printf \'#!/bin/sh\\nexec %q "$@"\\n\' ' + shlex.quote(interpreter) + ' > "$d/python3"; chmod 755 "$d/python3"\n'
-                     'sr_check "$d/python3"; echo "group-writable rc=$? reason=$SR_REASON"\n'
-                     'chmod 755 "$d"; sr_check "$d/python3"; echo "closed rc=$?"; rm -rf "$d"')
-        check("group-writable rc=1 reason=not in a trusted location" in planted.stdout and "closed rc=0" in planted.stdout,
-              "a planted python3 in a group-writable folder is rejected, the same file in a closed folder is not", shown(planted))
+        planted = sr(
+            'd=$(mktemp -d); chmod 775 "$d"\n'
+            "printf '#!/bin/sh\\nexec %q \"$@\"\\n' "
+            + shlex.quote(interpreter)
+            + ' > "$d/python3"; chmod 755 "$d/python3"\n'
+            'sr_check "$d/python3"; echo "group-writable rc=$? reason=$SR_REASON"\n'
+            'chmod 755 "$d"; sr_check "$d/python3"; echo "closed rc=$?"; rm -rf "$d"'
+        )
+        check(
+            "group-writable rc=1 reason=not in a trusted location" in planted.stdout
+            and "closed rc=0" in planted.stdout,
+            "a planted python3 in a group-writable folder is rejected, the same file in a closed folder is not",
+            shown(planted),
+        )
 
-    other = sr('d=$(mktemp -d); printf "#!/bin/sh\\nexit 1\\n" > "$d/python-other"; chmod 755 "$d/python-other"\n'
-               'SESSION_RECALL_PYTHON="$d/python-other" sr_find_python\n'
-               'echo "found=${SR_PY[0]}"; rm -rf "$d"')
-    ignoring = re.search(r"^SESSION_RECALL_PYTHON=.*python-other is not Python 3\.9 or newer, ignoring it$", other.stdout, re.M)
-    check(ignoring and ("found=" + interpreter) in other.stdout.splitlines(),
-          "SESSION_RECALL_PYTHON naming an unusable interpreter is ignored and the search finds a Python", shown(other))
+    other = sr(
+        'd=$(mktemp -d); printf "#!/bin/sh\\nexit 1\\n" > "$d/python-other"; chmod 755 "$d/python-other"\n'
+        'SESSION_RECALL_PYTHON="$d/python-other" sr_find_python\n'
+        'echo "found=${SR_PY[0]}"; rm -rf "$d"'
+    )
+    ignoring = re.search(
+        r"^SESSION_RECALL_PYTHON=.*python-other is not Python 3\.9 or newer, ignoring it$", other.stdout, re.M
+    )
+    check(
+        ignoring and ("found=" + interpreter) in other.stdout.splitlines(),
+        "SESSION_RECALL_PYTHON naming an unusable interpreter is ignored and the search finds a Python",
+        shown(other),
+    )
 
 
 # ---- phase setup: the venv, the model, the hooks and the keyword index
 
+
 def write_replay():
     """The fake `claude` answers each search message from a verdict for the section 7 question that marks both nodes `yes`."""
     HAIKU.mkdir(parents=True)
-    row = {"query": QUESTION, "needs_past": [True, True], "session_verdicts": {sid: "yes" for sid in SECTION_7},
-           "node_verdicts": {sid: {str(line): "yes"} for sid, (line, _) in SECTION_7.items()}}
+    row = {
+        "query": QUESTION,
+        "needs_past": [True, True],
+        "session_verdicts": {sid: "yes" for sid in SECTION_7},
+        "node_verdicts": {sid: {str(line): "yes"} for sid, (line, _) in SECTION_7.items()},
+    }
     (HAIKU / "judgements.json").write_text(json.dumps({"1": row}), encoding="utf-8")
     shutil.copy(str(EXAMPLES / "summaries.json"), str(HAIKU / "summaries.json"))
-    (STATE / "replay.json").write_text(json.dumps({"tests": str(REPO / "tests"), "data": str(DATA), "haiku": str(HAIKU)}))
+    (STATE / "replay.json").write_text(
+        json.dumps({"tests": str(REPO / "tests"), "data": str(DATA), "haiku": str(HAIKU)})
+    )
 
 
 def install_fake_claude():
     """`claude` as a console script of a throwaway venv, copied into BIN: a real executable on Windows too."""
     source = ROOT / "stub-src"
     source.mkdir()
-    (source / "claude_stub.py").write_text("import os\nimport runpy\n\n\n"
-                                           "def main():\n    runpy.run_path(os.environ['FAKE_CLAUDE_SCRIPT'], run_name='__main__')\n")
-    (source / "setup.py").write_text("from setuptools import setup\n"
-                                     "setup(name='claude-stub', version='0', py_modules=['claude_stub'],\n"
-                                     "      entry_points={'console_scripts': ['claude=claude_stub:main']})\n")
+    (source / "claude_stub.py").write_text(
+        "import os\nimport runpy\n\n\n"
+        "def main():\n    runpy.run_path(os.environ['FAKE_CLAUDE_SCRIPT'], run_name='__main__')\n"
+    )
+    (source / "setup.py").write_text(
+        "from setuptools import setup\n"
+        "setup(name='claude-stub', version='0', py_modules=['claude_stub'],\n"
+        "      entry_points={'console_scripts': ['claude=claude_stub:main']})\n"
+    )
     venv = ROOT / "stub-venv"
     subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
     folder, name = ("Scripts", "claude.exe") if os.name == "nt" else ("bin", "claude")
@@ -246,22 +307,32 @@ def phase_setup():
     print(done.stdout[-3000:], flush=True)
     check(done.returncode == 0 and "Setup finished" in done.stdout, "setup completes", shown(done))
     counts = re.search(r"(\d+) indexed, (\d+) already indexed, (\d+) skipped", done.stdout)
-    check(counts and tuple(map(int, counts.groups())) == (len(sessions), 0, 0),
-          "setup indexes the %d fixture sessions by keywords" % len(sessions), shown(done))
+    check(
+        counts and tuple(map(int, counts.groups())) == (len(sessions), 0, 0),
+        "setup indexes the %d fixture sessions by keywords" % len(sessions),
+        shown(done),
+    )
     if not (CACHE.exists() and any(CACHE.iterdir())):
         shutil.rmtree(str(CACHE), ignore_errors=True)
         shutil.copytree(str(DATA / "models"), str(CACHE), symlinks=True)
 
     for sid in SECTION_7:
         built = (DATA / "sessions" / sid / "mirror.md").read_bytes()
-        check(built == (EXAMPLES / (sid + ".md")).read_bytes(), "the mirror of %s equals the committed one byte for byte" % sid)
+        check(
+            built == (EXAMPLES / (sid + ".md")).read_bytes(),
+            "the mirror of %s equals the committed one byte for byte" % sid,
+        )
 
 
 # ---- phase search: explicit search
 
+
 def pointers(text):
     """{session id: JSONL range} of the `jsonl:` lines of an output."""
-    return {m.group(1): m.group(2) for m in re.finditer(r"^\s+jsonl: .*?([0-9a-f-]{36})\.jsonl \((L\d+-\d+)\)\s*$", text, re.M)}
+    return {
+        m.group(1): m.group(2)
+        for m in re.finditer(r"^\s+jsonl: .*?([0-9a-f-]{36})\.jsonl \((L\d+-\d+)\)\s*$", text, re.M)
+    }
 
 
 def phase_search():
@@ -273,17 +344,30 @@ def phase_search():
     check(done.returncode == 0, "explicit search exits 0", shown(done))
     found = pointers(done.stdout)
     want = {sid: lines for sid, (_, lines) in SECTION_7.items()}
-    check({sid: found.get(sid) for sid in want} == want, "explicit search points to both sessions with the JSONL ranges of design section 7",
-          shown(done))
+    check(
+        {sid: found.get(sid) for sid in want} == want,
+        "explicit search points to both sessions with the JSONL ranges of design section 7",
+        shown(done),
+    )
     python = venv_python()
     if python is not None:  # no map of a segment stays open after a search, so Windows can replace the files
-        done = run([python, "-E", "-s", "-c", "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import vectors\n"
-                    "from session_recall.paths import data_dir\nroot = data_dir()\nvectors.compact(root, 64)\n"
-                    "vectors.prune(root, {int(i) for i in json.loads((root / 'sessions.json').read_text())})" % str(REPO / "src")])
+        done = run(
+            [
+                python,
+                "-E",
+                "-s",
+                "-c",
+                "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import vectors\n"
+                "from session_recall.paths import data_dir\nroot = data_dir()\nvectors.compact(root, 64)\n"
+                "vectors.prune(root, {int(i) for i in json.loads((root / 'sessions.json').read_text())})"
+                % str(REPO / "src"),
+            ]
+        )
         check(done.returncode == 0, "compact and prune run right after a search", shown(done))
 
 
 # ---- phase hooks: the daemon, the interactive delivery and stats
+
 
 def start_daemon():
     """Runs the SessionStart wrapper until a daemon answers: one that is still shutting down can hold the lock for a moment."""
@@ -313,8 +397,11 @@ def phase_hooks():
     hook("SessionStart", {"source": "resume"})
     time.sleep(3)  # nothing may happen for a moment: a second daemon would show as another pid
     same = ask()
-    check(same and same["pid"] == first["pid"] and (DATA / "daemon.pid").read_text().strip() == str(first["pid"]),
-          "a second SessionStart gives no second daemon", "first %s, now %s" % (first, same))
+    check(
+        same and same["pid"] == first["pid"] and (DATA / "daemon.pid").read_text().strip() == str(first["pid"]),
+        "a second SessionStart gives no second daemon",
+        "first %s, now %s" % (first, same),
+    )
 
     os.kill(first["pid"], getattr(signal, "SIGKILL", signal.SIGTERM))
     wait_for("the killed daemon is gone", lambda: ask() is None)
@@ -323,26 +410,42 @@ def phase_hooks():
 
     began = time.time()
     prompted = hook("UserPromptSubmit", {"prompt": QUESTION, "prompt_id": "smoke-1"})
-    check(prompted.returncode == 0 and prompted.stdout == "" and time.time() - began < 15,
-          "UserPromptSubmit returns at once with no output", shown(prompted))
+    check(
+        prompted.returncode == 0 and prompted.stdout == "" and time.time() - began < 15,
+        "UserPromptSubmit returns at once with no output",
+        shown(prompted),
+    )
     pending = DATA / "pending" / (CURRENT + ".json")
     wait_for("the daemon writes the pending file through the fake claude", pending.exists, seconds=180)
 
     pre = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
     delivered = hook("PreToolUse", pre)
-    context = json.loads(delivered.stdout)["hookSpecificOutput"]["additionalContext"] if delivered.stdout.strip() else ""
-    check(delivered.returncode == 0 and context.startswith("session-recall:"), "PreToolUse delivers the result", shown(delivered))
-    check(not pending.exists() and len(list((DATA / "delivered").glob("*.json"))) == 1,
-          "the delivered result moved into delivered/")
+    context = (
+        json.loads(delivered.stdout)["hookSpecificOutput"]["additionalContext"] if delivered.stdout.strip() else ""
+    )
+    check(
+        delivered.returncode == 0 and context.startswith("session-recall:"),
+        "PreToolUse delivers the result",
+        shown(delivered),
+    )
+    check(
+        not pending.exists() and len(list((DATA / "delivered").glob("*.json"))) == 1,
+        "the delivered result moved into delivered/",
+    )
     again = hook("PreToolUse", pre)
     check((again.returncode, again.stdout) == (0, ""), "a second PreToolUse delivers nothing", shown(again))
 
     stats = skill("stats")
     lines = stats.stdout.splitlines()
-    check(stats.returncode == 0 and "Recall" in lines and "Indexing" in lines, "stats prints the recall and indexing blocks", shown(stats))
+    check(
+        stats.returncode == 0 and "Recall" in lines and "Indexing" in lines,
+        "stats prints the recall and indexing blocks",
+        shown(stats),
+    )
 
 
 # ---- phase fallbacks: a missing venv and a removed plugin version folder
+
 
 def phase_fallbacks():
     """Scenarios where the plugin must stay silent or recover; also runs alone.
@@ -351,16 +454,25 @@ def phase_fallbacks():
     """
     if (DATA / "venv").exists():
         stop_daemon()
-        wait_for("the venv is deleted", lambda: shutil.rmtree(str(DATA / "venv"), ignore_errors=True) or not (DATA / "venv").exists())
+        wait_for(
+            "the venv is deleted",
+            lambda: shutil.rmtree(str(DATA / "venv"), ignore_errors=True) or not (DATA / "venv").exists(),
+        )
         (DATA / "pending").mkdir(exist_ok=True)
         for suffix in (".json", ".running"):
             (DATA / "pending" / (CURRENT + suffix)).write_text("{}")
         for event, commands in hook_commands().items():
             for nth in range(len(commands)):
-                done = hook(event, {"prompt": QUESTION, "prompt_id": "smoke-2", "tool_name": "Bash",
-                                    "tool_input": {"command": "ls"}}, nth=nth)
-                check((done.returncode, done.stdout, done.stderr) == (0, "", ""),
-                      "with the venv deleted, the %s wrapper (command %d) exits 0 with no output" % (event, nth), shown(done))
+                done = hook(
+                    event,
+                    {"prompt": QUESTION, "prompt_id": "smoke-2", "tool_name": "Bash", "tool_input": {"command": "ls"}},
+                    nth=nth,
+                )
+                check(
+                    (done.returncode, done.stdout, done.stderr) == (0, "", ""),
+                    "with the venv deleted, the %s wrapper (command %d) exits 0 with no output" % (event, nth),
+                    shown(done),
+                )
     else:
         print("     no set-up data folder: skipping the deleted-venv check")
 
@@ -372,8 +484,11 @@ def phase_fallbacks():
     marker = plugins / "marker"
     done = hook("SessionStart", {}, CLAUDE_PLUGIN_ROOT=posix(plugins / "1.0.0"), MARKER=posix(marker))
     ran = marker.read_text() if marker.exists() else None
-    check(done.returncode == 0 and ran == "1.10.0", "a removed version folder falls back to the wrapper of the highest version",
-          "ran %r\n%s" % (ran, shown(done)))
+    check(
+        done.returncode == 0 and ran == "1.10.0",
+        "a removed version folder falls back to the wrapper of the highest version",
+        "ran %r\n%s" % (ran, shown(done)),
+    )
 
 
 PHASES = {

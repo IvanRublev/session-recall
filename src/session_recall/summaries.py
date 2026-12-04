@@ -1,22 +1,31 @@
 """Haiku summaries of a session's nodes and of the session (design section 3 step 4)."""
+
 import json
 
 from . import config, haiku, indexer
 from .paths import data_dir
 
-PROMPT = ("You summarize prompt nodes of a past Claude Code session so a later search can find them. "
-          "The message is JSON: the project, the previous session summary (empty on the first call), and a list of nodes. "
-          "Each node is one typed user prompt with Claude's text replies and the files touched. "
-          "For every node id write one sentence (at most 40 words) that says what was asked and what came out of it: "
-          "the concrete decisions, findings, answers, names, numbers and files. Write the outcome, not the process. "
-          "Then write session_summary: one paragraph (at most 120 words) on what the whole session did and found, "
-          "rewriting the previous session summary to cover the new nodes too. "
-          "Return every node id given, exactly as given, and no other ids.")
-SCHEMA = {"type": "object",
-          "properties": {"node_summaries": {"type": "object", "additionalProperties": {"type": "string"}},
-                         "session_summary": {"type": "string"}},
-          "required": ["node_summaries", "session_summary"]}
-CHARS_PER_TOKEN = 4  # shortcut: a character count stands in for a tokenizer; the split only needs the order of magnitude
+PROMPT = (
+    "You summarize prompt nodes of a past Claude Code session so a later search can find them. "
+    "The message is JSON: the project, the previous session summary (empty on the first call), and a list of nodes. "
+    "Each node is one typed user prompt with Claude's text replies and the files touched. "
+    "For every node id write one sentence (at most 40 words) that says what was asked and what came out of it: "
+    "the concrete decisions, findings, answers, names, numbers and files. Write the outcome, not the process. "
+    "Then write session_summary: one paragraph (at most 120 words) on what the whole session did and found, "
+    "rewriting the previous session summary to cover the new nodes too. "
+    "Return every node id given, exactly as given, and no other ids."
+)
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "node_summaries": {"type": "object", "additionalProperties": {"type": "string"}},
+        "session_summary": {"type": "string"},
+    },
+    "required": ["node_summaries", "session_summary"],
+}
+CHARS_PER_TOKEN = (
+    4  # shortcut: a character count stands in for a tokenizer; the split only needs the order of magnitude
+)
 
 
 def _batches(items, budget):
@@ -39,12 +48,21 @@ def _ask(sid, project, previous, group):
     wanted = {item["id"] for item in group}
     for attempt in (1, 2):
         try:
-            answer = haiku.run(PROMPT, SCHEMA, text, {"purpose": "index", "task": "summary", "mode": None, "sessions": [sid]},
-                               retry=attempt == 2)
+            answer = haiku.run(
+                PROMPT,
+                SCHEMA,
+                text,
+                {"purpose": "index", "task": "summary", "mode": None, "sessions": [sid]},
+                retry=attempt == 2,
+            )
             nodes = answer.get("node_summaries")
-            if (not isinstance(nodes, dict) or set(nodes) != wanted
-                    or not all(isinstance(s, str) and s.strip() for s in nodes.values())
-                    or not isinstance(answer.get("session_summary"), str) or not answer["session_summary"].strip()):
+            if (
+                not isinstance(nodes, dict)
+                or set(nodes) != wanted
+                or not all(isinstance(s, str) and s.strip() for s in nodes.values())
+                or not isinstance(answer.get("session_summary"), str)
+                or not answer["session_summary"].strip()
+            ):
                 raise haiku.HaikuError("malformed")
             return answer
         except haiku.HaikuError as error:
@@ -65,8 +83,14 @@ def summarize(sid, store):
         if "summary" not in node and node["node_id"] in nodes:
             found = nodes[node["node_id"]]
             by_id["n%d" % k] = ids[k - 1]
-            items.append({"id": "n%d" % k, "prompt": found["text"], "replies": [t for _, _, t in found["replies"]],
-                          "files": found["files"]})
+            items.append(
+                {
+                    "id": "n%d" % k,
+                    "prompt": found["text"],
+                    "replies": [t for _, _, t in found["replies"]],
+                    "files": found["files"],
+                }
+            )
     previous = tree.get("session_summary", "")
     budget = int(config.get("summary_split_tokens")) * CHARS_PER_TOKEN
     for group in _batches(items, budget):

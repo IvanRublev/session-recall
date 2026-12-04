@@ -1,4 +1,5 @@
-"""Messages -> embedding chunks of nomic-embed-text-v1.5 tokens (design section 3, step 6)."""
+"""Messages -> embedding chunks of nomic-embed-text-v1.5 tokens (design section 3, step 3)."""
+
 from . import model
 
 CHUNK_TOKENS = 512
@@ -14,6 +15,7 @@ def _offsets(text):
     path = str(model.repo_dir() / "snapshots" / model.REVISION / "tokenizer.json")
     if path not in _tokenizers:
         from tokenizers import Tokenizer
+
         tokenizer = Tokenizer.from_file(path)
         tokenizer.no_truncation()
         tokenizer.no_padding()
@@ -26,8 +28,8 @@ def chunks(text):
     offsets = _offsets(text)
     found = []
     for first in range(0, len(offsets), CHUNK_TOKENS - OVERLAP_TOKENS):
-        window = offsets[first:first + CHUNK_TOKENS]
-        found.append((window[0][0], text[window[0][0]:window[-1][1]]))
+        window = offsets[first : first + CHUNK_TOKENS]
+        found.append((window[0][0], text[window[0][0] : window[-1][1]]))
         if first + CHUNK_TOKENS >= len(offsets):
             break
     return found
@@ -36,4 +38,4 @@ def chunks(text):
 def cut_query(text):
     """`text` cut to its first 2,048 tokens."""
     offsets = _offsets(text)
-    return text if len(offsets) <= QUERY_TOKENS else text[:offsets[QUERY_TOKENS - 1][1]]
+    return text if len(offsets) <= QUERY_TOKENS else text[: offsets[QUERY_TOKENS - 1][1]]

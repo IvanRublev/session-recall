@@ -10,9 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check Python 3.9 syntax compatibility and likely bugs (ruff.toml)
+      - name: Check Python 3.9 syntax compatibility, likely bugs and formatting (ruff.toml)
         run: |
           set -euo pipefail
           python3 -m pip install ruff==0.16.0
           ruff check src tests scripts
-          echo "OK: ruff found nothing"
+          echo "OK: ruff check found nothing"
+          ruff format --check src tests scripts
+          echo "OK: the code is formatted"

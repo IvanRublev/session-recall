@@ -1,4 +1,5 @@
 """`/session-recall interactive off|on|status`: the marker file `interactive.off` stops interactive recall (ticket 19)."""
+
 import json
 import os
 import threading
@@ -19,12 +20,16 @@ harness.use_fastembed()
 
 from session_recall import daemon, interactive  # noqa: E402
 
-OFF = ("session-recall: interactive recall is off. /session-recall <query> still searches earlier sessions. "
-       "Turn it on with /session-recall interactive on.")
+OFF = (
+    "session-recall: interactive recall is off. /session-recall <query> still searches earlier sessions. "
+    "Turn it on with /session-recall interactive on."
+)
 ON = "session-recall: interactive recall is on."
 STATE_OFF = "session-recall: interactive recall is off."
-NOTICE = ("session-recall: not set up yet. Run /session-recall setup (downloads a 547 MB model from Hugging Face "
-          "and indexes your past sessions by keyword).")
+NOTICE = (
+    "session-recall: not set up yet. Run /session-recall setup (downloads a 547 MB model from Hugging Face "
+    "and indexes your past sessions by keyword)."
+)
 USAGE = "Usage: /session-recall interactive [on|off|status]"
 
 
@@ -45,8 +50,10 @@ class OffTest(SwitchCase):
         log = self.count_python()
         self.prompt()
         time.sleep(1)
-        self.assertEqual((self.running().exists(), self.pending().exists(), log.exists(), ledger(self.env, "recall")),
-                         (False, False, False, []))
+        self.assertEqual(
+            (self.running().exists(), self.pending().exists(), log.exists(), ledger(self.env, "recall")),
+            (False, False, False, []),
+        )
         self.assertEqual(self.asked(), [])
 
     def test_the_tool_call_and_sync_stop_hooks_print_nothing_start_no_python_and_leave_the_pending_file(self):
@@ -86,8 +93,15 @@ class CommandTest(SwitchCase):
         self.running("a").write_text("")
         out = self.interactive("off")
         self.assertEqual((out.returncode, out.stdout.strip()), (0, OFF))
-        self.assertEqual((self.marker().exists(), self.pending("a").exists(), self.pending("b").exists(),
-                          self.running("a").exists()), (True, False, False, False))
+        self.assertEqual(
+            (
+                self.marker().exists(),
+                self.pending("a").exists(),
+                self.pending("b").exists(),
+                self.running("a").exists(),
+            ),
+            (True, False, False, False),
+        )
 
     def test_on_removes_the_marker(self):
         self.marker().touch()
@@ -138,7 +152,9 @@ class CommandTest(SwitchCase):
         self.interactive("on")
         self.prompt()
         wait_for(lambda: self.pending().exists())
-        self.assertIn('for "%s"' % ASK, json.loads(self.pre().stdout)["hookSpecificOutput"]["additionalContext"].splitlines()[0])
+        self.assertIn(
+            'for "%s"' % ASK, json.loads(self.pre().stdout)["hookSpecificOutput"]["additionalContext"].splitlines()[0]
+        )
 
 
 class InFlightTest(unittest.TestCase):

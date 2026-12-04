@@ -1,4 +1,5 @@
 """Keyword index: one tantivy document per typed prompt and Claude text message."""
+
 import re
 
 import tantivy
@@ -84,7 +85,11 @@ def search(query, skip_sid=None):
     searcher = index.searcher()
     parsed = index.parse_query(words, ["body"])
     if skip_sid:
-        parsed = tantivy.Query.boolean_query([(tantivy.Occur.Must, parsed), (
-            tantivy.Occur.MustNot, tantivy.Query.term_query(index.schema, "sid", skip_sid))])
+        parsed = tantivy.Query.boolean_query(
+            [
+                (tantivy.Occur.Must, parsed),
+                (tantivy.Occur.MustNot, tantivy.Query.term_query(index.schema, "sid", skip_sid)),
+            ]
+        )
     hits = searcher.search(parsed, TOP_MESSAGES).hits
     return [(doc["sid"][0], doc["line"][0], score) for score, doc in ((s, searcher.doc(a)) for s, a in hits)]

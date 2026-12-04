@@ -2,6 +2,7 @@
 
 Run from the repository root: python3 tests/make_example_vectors.py
 """
+
 import os
 import shutil
 import sys
@@ -20,6 +21,7 @@ def session_rows(sid):
     """([(session idx, node line, line, char_start)], [chunk text]) of an indexed session, as the daemon queues them."""
     from session_recall import chunker, indexer
     from session_recall.paths import data_dir
+
     idx = indexer.session_index(data_dir(), sid)
     ids, texts = [], []
     for node_line, line, text in indexer.messages_of(sid)[1]:
@@ -32,15 +34,20 @@ def session_rows(sid):
 def embed(texts):
     import numpy
     from session_recall import embedder, model
+
     loaded = model.load(threads=2)
-    return numpy.concatenate([embedder.documents(loaded, texts[i:i + 16]) for i in range(0, len(texts), 16)])
+    return numpy.concatenate([embedder.documents(loaded, texts[i : i + 16]) for i in range(0, len(texts), 16)])
 
 
 def index_examples(root):
     """Points the environment at a fresh data folder under `root` and indexes the 15 example sessions in name order."""
     from session_recall import indexer
-    os.environ.update(SESSION_RECALL_DATA=str(root / "data"), CLAUDE_CONFIG_DIR=str(root / "claude"),
-                      SESSION_RECALL_TEST_NO_BIRTHTIME="1")
+
+    os.environ.update(
+        SESSION_RECALL_DATA=str(root / "data"),
+        CLAUDE_CONFIG_DIR=str(root / "claude"),
+        SESSION_RECALL_TEST_NO_BIRTHTIME="1",
+    )
     (root / "data").mkdir()
     (root / "data" / "models").symlink_to(harness.model_cache() / "models")
     project = root / "claude" / "projects" / "-examples"
@@ -56,6 +63,7 @@ def index_examples(root):
 def main():
     import numpy
     from session_recall import vectors
+
     with tempfile.TemporaryDirectory(prefix="session-recall-examples-") as folder:
         root = Path(folder)
         sids = index_examples(root)

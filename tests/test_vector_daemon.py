@@ -1,4 +1,5 @@
 """Vectors on the go through the daemon: the Stop hook, the capped child, the sweep and status (ticket 06)."""
+
 import json
 import os
 import signal
@@ -40,13 +41,16 @@ class VectorCase(DaemonCase):
 
     def segment_lines(self):
         """{segment file name: sorted JSONL lines}"""
-        out = self.run_py("""
+        out = self.run_py(
+            """
 import json
 from pathlib import Path
 import numpy
 root = Path(%r) / "vectors"
 print(json.dumps({p.name: sorted(numpy.load(str(p))[:, 2].tolist()) for p in sorted(root.glob("*.ids.npy"))}))
-""" % str(self.env.data))
+"""
+            % str(self.env.data)
+        )
         return json.loads(out.stdout)
 
     def found(self, *words):
@@ -56,7 +60,10 @@ print(json.dumps({p.name: sorted(numpy.load(str(p))[:, 2].tolist()) for p in sor
         """A session of prompts with a reply after each: JSONL lines 1, 2, 3, 4, ..."""
         records = []
         for i, text in enumerate(prompts):
-            records += [base.user("%s-u%d" % (sid, i), text, stamp(i * 2)), base.reply("answer to " + text, stamp(i * 2 + 1))]
+            records += [
+                base.user("%s-u%d" % (sid, i), text, stamp(i * 2)),
+                base.reply("answer to " + text, stamp(i * 2 + 1)),
+            ]
         return records
 
 
@@ -115,15 +122,31 @@ class StopHookTest(VectorCase):
         self.stop("s2")
         wait_for(lambda: self.meta_vectors("s1") and self.indexed("s2"))
         out = self.env.run_skill("status", **FAKE)
-        self.assertEqual(out.stdout.strip(), "sessions indexed: 2, with vectors: 1, summarized: 0\nindexing: on\ninteractive recall: on")
+        self.assertEqual(
+            out.stdout.strip(),
+            "sessions indexed: 2, with vectors: 1, summarized: 0\nindexing: on\ninteractive recall: on",
+        )
 
 
 class MeaningTest(VectorCase):
     def test_the_daemon_embeds_the_query_with_the_real_model_and_a_vector_match_without_shared_words_ranks_first(self):
-        self.write("deploy", self.talk(["we ship the web application to production servers every friday",
-                                        "rollout to the live cluster needs a smoke test"], sid="deploy"))
-        self.write("bread", self.talk(["my sourdough loaf came out dense and sour",
-                                       "proofing the dough overnight in the fridge helps"], sid="bread"))
+        self.write(
+            "deploy",
+            self.talk(
+                [
+                    "we ship the web application to production servers every friday",
+                    "rollout to the live cluster needs a smoke test",
+                ],
+                sid="deploy",
+            ),
+        )
+        self.write(
+            "bread",
+            self.talk(
+                ["my sourdough loaf came out dense and sour", "proofing the dough overnight in the fridge helps"],
+                sid="bread",
+            ),
+        )
         self.start()
         for sid in ("deploy", "bread"):
             self.stop(sid, SESSION_RECALL_TEST_FAKE_EMBED=None)
@@ -140,7 +163,11 @@ class SweepTest(VectorCase):
         (self.env.data / "config.json").write_text(json.dumps({"sweep_minutes": 0.02, "max_segments": 2}))
 
     def vector_files(self):
-        return sorted(p.name for p in (self.env.data / "vectors").glob("*.ids.npy")) if (self.env.data / "vectors").exists() else []
+        return (
+            sorted(p.name for p in (self.env.data / "vectors").glob("*.ids.npy"))
+            if (self.env.data / "vectors").exists()
+            else []
+        )
 
     def test_the_sweep_indexes_and_embeds_a_session_whose_stop_hook_never_ran(self):
         self.start(**FAKE)
@@ -160,7 +187,9 @@ class SweepTest(VectorCase):
         self.assertIn("[s2]", self.found("quokka"))
         self.assertFalse((self.env.data / "sessions" / "s1").exists())
         self.assertEqual(json.loads((self.env.data / "sessions.json").read_text()), {"1": "s2"})
-        self.assertEqual(self.segment_lines(), {"chunks-%03d.ids.npy" % n: [1, 2, 3, 4] for n in [self.segment_number()]})
+        self.assertEqual(
+            self.segment_lines(), {"chunks-%03d.ids.npy" % n: [1, 2, 3, 4] for n in [self.segment_number()]}
+        )
         out = self.run_py("from session_recall import keyword; print(keyword.search('quokka'))")
         self.assertNotIn("s1", out.stdout)
 
@@ -192,11 +221,13 @@ class ChildTest(VectorCase):
             self.assertGreaterEqual(int(kids[0][2]), 19)
         pid = int(kids[0][0])
         os.kill(daemon["pid"], signal.SIGKILL)
+
         def gone():
             try:
                 os.kill(pid, 0)
             except OSError:
                 return True
+
         wait_for(gone, 30)
 
 

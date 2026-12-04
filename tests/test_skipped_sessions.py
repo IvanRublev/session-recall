@@ -1,4 +1,5 @@
 """Ticket 22: status counts the sessions indexing skipped as noninformative."""
+
 import json
 import os
 import shutil
@@ -21,8 +22,14 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="session-recall-skipped-"))
         self.addCleanup(shutil.rmtree, str(self.root), ignore_errors=True)
-        patch = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root / "claude"), "SESSION_RECALL_DATA": str(self.root / "data"),
-                                             "TZ": "Europe/Berlin"})
+        patch = mock.patch.dict(
+            os.environ,
+            {
+                "CLAUDE_CONFIG_DIR": str(self.root / "claude"),
+                "SESSION_RECALL_DATA": str(self.root / "data"),
+                "TZ": "Europe/Berlin",
+            },
+        )
         patch.start()
         self.addCleanup(patch.stop)
         self.projects = self.root / "claude" / "projects" / "-proj"
@@ -43,7 +50,12 @@ class Case(unittest.TestCase):
     def write(self, sid, prompts, headless=False, age=0):
         extra = {"entrypoint": "sdk-cli"} if headless else {}
         path = self.projects / (sid + ".jsonl")
-        path.write_text("".join(json.dumps(user("%s-%d" % (sid, i), "word%d of %s" % (i, sid), at(i), **extra)) + "\n" for i in range(prompts)))
+        path.write_text(
+            "".join(
+                json.dumps(user("%s-%d" % (sid, i), "word%d of %s" % (i, sid), at(i), **extra)) + "\n"
+                for i in range(prompts)
+            )
+        )
         if age:
             os.utime(str(path), (path.stat().st_atime - age, path.stat().st_mtime - age))
         return path
@@ -75,7 +87,9 @@ class CountTest(Case):
 
     def test_1200_recorded_skips_print_with_a_thousands_separator(self):
         (self.data / "skipped.json").write_text(json.dumps(["s%d" % i for i in range(1200)]))
-        self.assertEqual(self.first(), "sessions indexed: 0 (1,200 noninformative skipped), with vectors: 0, summarized: 0")
+        self.assertEqual(
+            self.first(), "sessions indexed: 0 (1,200 noninformative skipped), with vectors: 0, summarized: 0"
+        )
 
     def test_the_count_is_the_same_for_setup_capped_full_sweep_stop_hook_and_single_session_index(self):
         self.write("head", 3, headless=True)
@@ -92,7 +106,9 @@ class CountTest(Case):
             with self.subTest(path=name):
                 (self.data / "skipped.json").unlink(missing_ok=True)
                 run()
-                self.assertEqual(self.first(), "sessions indexed: 0 (2 noninformative skipped), with vectors: 0, summarized: 0")
+                self.assertEqual(
+                    self.first(), "sessions indexed: 0 (2 noninformative skipped), with vectors: 0, summarized: 0"
+                )
 
     def test_running_the_same_pass_twice_records_no_session_twice(self):
         self.corpus()
@@ -177,11 +193,15 @@ class KillTest(Case):
             self.write(sid, 1 if sid.startswith("one") else 3, headless=sid.startswith("head"), age=i)
         self.write("ok", 2, age=100)  # the second group: an indexable session and a skip
         self.write("one1", 1, age=101)
-        code = ("from session_recall import daemon, workers; workers.Pool.ready = lambda self: True; daemon.GROUP = 2; "
-                "daemon.Daemon().index_range(None, True, None)")
+        code = (
+            "from session_recall import daemon, workers; workers.Pool.ready = lambda self: True; daemon.GROUP = 2; "
+            "daemon.Daemon().index_range(None, True, None)"
+        )
         paths = [str(harness.REPO / "src"), str(harness._tantivy_dir()), str(harness._fastembed_dir())]
-        killed = subprocess.run([sys.executable, "-c", code], env=dict(
-            os.environ, PYTHONPATH=os.pathsep.join(paths), SESSION_RECALL_TEST_CRASH="before-meta"))
+        killed = subprocess.run(
+            [sys.executable, "-c", code],
+            env=dict(os.environ, PYTHONPATH=os.pathsep.join(paths), SESSION_RECALL_TEST_CRASH="before-meta"),
+        )
         self.assertEqual(killed.returncode, 9)
         self.assertEqual(self.recorded(), ["head0", "one0"])
 

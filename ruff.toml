@@ -1,5 +1,6 @@
 # The plugin runs on Python 3.9 or newer; this checks syntax compatibility and likely bugs, not style.
 target-version = "py39"
+line-length = 120
 
 [lint]
 select = [

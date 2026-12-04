@@ -1,4 +1,5 @@
 """Deleting a session hands its nodes to its forks, and an original indexed after its fork takes them back (ticket 11)."""
+
 import json
 import os
 import subprocess
@@ -16,8 +17,12 @@ LEAD = {"type": "custom-title", "title": "shifts every line of a fork by one"}
 
 class HandOffCase(StoreCase):
     def shared(self):
-        return [user("p1", "shared one", at(0)), reply("answer one", at(1), uuid="r1"),
-                user("p2", "shared two", at(2)), reply("answer two", at(3), uuid="r2")]
+        return [
+            user("p1", "shared one", at(0)),
+            reply("answer one", at(1), uuid="r1"),
+            user("p2", "shared two", at(2)),
+            reply("answer two", at(3), uuid="r2"),
+        ]
 
     def write(self, sid, records):
         (self.projects / "-proj").mkdir(parents=True, exist_ok=True)
@@ -46,7 +51,9 @@ class HandOffCase(StoreCase):
 
     def give_aaa_vectors(self):
         rows = [(1, 1, 0), (1, 2, 0), (1, 2, 40), (3, 3, 0), (3, 4, 0)]
-        vectors.append(self.data, numpy.array([[self.idx("aaa"), *r] for r in rows]), numpy.array([unit(i) for i in range(5)]))
+        vectors.append(
+            self.data, numpy.array([[self.idx("aaa"), *r] for r in rows]), numpy.array([unit(i) for i in range(5)])
+        )
 
     def summarize(self, sid, node_id, text):
         path = self.data / "sessions" / sid / "tree.json"
@@ -74,8 +81,9 @@ class DeletionTest(HandOffCase):
         self.assertEqual(self.meta("bbb")["forked_from"], [])
         self.assertEqual(self.meta("ccc")["forked_from"], ["bbb"])
         self.assertEqual([(sid, line) for sid, line, _ in self.holders("shared")], [("bbb", 2), ("bbb", 4)])
-        self.assertEqual(self.rows("bbb"), [(self.idx("bbb"), *r) for r in
-                                            [(2, 2, 0), (2, 3, 0), (2, 3, 40), (4, 4, 0), (4, 5, 0)]])
+        self.assertEqual(
+            self.rows("bbb"), [(self.idx("bbb"), *r) for r in [(2, 2, 0), (2, 3, 0), (2, 3, 40), (4, 4, 0), (4, 5, 0)]]
+        )
         self.assertTrue(self.meta("bbb")["vectors"])
         self.assertEqual(self.rows("ccc"), [])
 
@@ -108,8 +116,10 @@ class DeletionTest(HandOffCase):
         original.unlink()
         code = "from session_recall import indexer; indexer.remove_session('aaa')"
         paths = [str(harness.REPO / "src"), str(harness._tantivy_dir()), str(harness._fastembed_dir())]
-        killed = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYTHONPATH=os.pathsep.join(paths),
-                                SESSION_RECALL_TEST_CRASH="before-meta"))
+        killed = subprocess.run(
+            [sys.executable, "-c", code],
+            env=dict(os.environ, PYTHONPATH=os.pathsep.join(paths), SESSION_RECALL_TEST_CRASH="before-meta"),
+        )
         self.assertEqual(killed.returncode, 9)
         indexer._held.clear()
         indexer.remove_session("aaa")
@@ -125,10 +135,14 @@ class OriginalAfterForkTest(HandOffCase):
         self.write("bbb", [LEAD] + self.shared() + [user("b3", "bbb only", at(5))])
         indexer.index_session("bbb")
         rows = [(2, 2, 0), (2, 3, 0), (2, 3, 40), (4, 4, 0), (4, 5, 0), (6, 6, 0)]
-        vectors.append(self.data, numpy.array([[self.idx("bbb"), *r] for r in rows]), numpy.array([unit(i) for i in range(6)]))
+        vectors.append(
+            self.data, numpy.array([[self.idx("bbb"), *r] for r in rows]), numpy.array([unit(i) for i in range(6)])
+        )
         indexer.index_session("aaa")
 
-        self.assertEqual(self.rows("aaa"), [(self.idx("aaa"), *r) for r in [(1, 1, 0), (1, 2, 0), (1, 2, 40), (3, 3, 0), (3, 4, 0)]])
+        self.assertEqual(
+            self.rows("aaa"), [(self.idx("aaa"), *r) for r in [(1, 1, 0), (1, 2, 0), (1, 2, 40), (3, 3, 0), (3, 4, 0)]]
+        )
         self.assertEqual(self.rows("bbb"), [(self.idx("bbb"), 6, 6, 0)])
         self.assertEqual({sid for sid, _, _ in self.holders("shared")}, {"aaa"})
         self.assertEqual({sid for sid, _, _ in self.holders("bbb")}, {"bbb"})

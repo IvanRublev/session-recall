@@ -1,4 +1,5 @@
 """The per-user daemon: the only writer of the data folder, serving search and index requests (design section 8)."""
+
 import hmac
 import json
 import os
@@ -12,7 +13,23 @@ import time
 import traceback
 from collections import Counter
 
-from . import chunker, config, embedder, haiku, indexer, interactive, ipc, keyword, mirror, model, search, summaries, usage, vectors, workers
+from . import (
+    chunker,
+    config,
+    embedder,
+    haiku,
+    indexer,
+    interactive,
+    ipc,
+    keyword,
+    mirror,
+    model,
+    search,
+    summaries,
+    usage,
+    vectors,
+    workers,
+)
 from .paths import data_dir, interactive_marker, projects_dir
 
 LOCK_WAIT = 10
@@ -23,9 +40,11 @@ def _lock(handle):
     """Takes `handle`'s exclusive lock without waiting; OSError when another process holds it."""
     if sys.platform == "win32":
         import msvcrt
+
         msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
     else:
         import fcntl
+
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
@@ -135,7 +154,9 @@ class Daemon:
                 return
             conn.settimeout(None)
             try:
-                reply = self.handle(request, lambda part: conn.sendall((json.dumps(dict(part, more=True)) + "\n").encode("utf-8")))
+                reply = self.handle(
+                    request, lambda part: conn.sendall((json.dumps(dict(part, more=True)) + "\n").encode("utf-8"))
+                )
             except ConnectionError:
                 return  # the client went away: a search in progress stops, its Haiku process ends with it
             except Exception:
@@ -247,7 +268,16 @@ class Daemon:
                     status = result.split(":")[0]
                 counts[status] += 1
                 if send:
-                    send({"done": number, "total": len(found), "mtime": found[number - 1][0], "sid": sid, "status": status, "error": error})
+                    send(
+                        {
+                            "done": number,
+                            "total": len(found),
+                            "mtime": found[number - 1][0],
+                            "sid": sid,
+                            "status": status,
+                            "error": error,
+                        }
+                    )
             group.clear()
             if duty:
                 duty.pause()
@@ -345,7 +375,9 @@ class Daemon:
         here when nothing is left to embed. The caller holds the writing lock."""
         root = data_dir()
         finished = indexer._read_json(root / "setup.json", {}).get("finished")
-        if not wanted and (not finished or indexer.find_jsonl(sid).stat().st_mtime <= mirror.parse_time(finished).timestamp()):
+        if not wanted and (
+            not finished or indexer.find_jsonl(sid).stat().st_mtime <= mirror.parse_time(finished).timestamp()
+        ):
             return  # a typed prompt after setup needs a JSONL written after setup: the history indexing pass skips the parse
         after, messages = indexer.messages_of(sid)
         if not after and not wanted:
@@ -377,8 +409,10 @@ class Daemon:
                 if not meta:
                     continue
                 entry = wanted.get(sid, {})
-                lacks = {"vectors": entry.get("vectors") or not meta.get("vectors"),
-                         "summaries": entry.get("summaries") or not (meta.get("summarized") or meta.get("summary_failed"))}
+                lacks = {
+                    "vectors": entry.get("vectors") or not meta.get("vectors"),
+                    "summaries": entry.get("summaries") or not (meta.get("summarized") or meta.get("summary_failed")),
+                }
                 if any(lacks.values()):
                     wanted[sid] = lacks
             indexer._write_json(root / "wanted.json", wanted)
@@ -403,6 +437,7 @@ class Daemon:
     def store(self, job, matrix):
         """Saves what the child returned as a new segment and sets the session's `vectors` flag; the daemon is the only writer."""
         import numpy
+
         root = data_dir()
         with self.writing:
             if indexer._read_json(root / "sessions.json", {}).get(str(job.idx)) != job.sid:
@@ -432,9 +467,15 @@ class Daemon:
         metas = [indexer._read_json(f / "meta.json", None) for f in sorted((data_dir() / "sessions").glob("*"))]
         metas = [m for m in metas if m]
         skipped = len(indexer.read_skipped(data_dir()))
-        lines = ["sessions indexed: %d%s, with vectors: %d, summarized: %d" % (
-            len(metas), " (%s noninformative skipped)" % format(skipped, ",") if skipped else "",
-            sum(bool(m.get("vectors")) for m in metas), sum(bool(m.get("summarized")) for m in metas))]
+        lines = [
+            "sessions indexed: %d%s, with vectors: %d, summarized: %d"
+            % (
+                len(metas),
+                " (%s noninformative skipped)" % format(skipped, ",") if skipped else "",
+                sum(bool(m.get("vectors")) for m in metas),
+                sum(bool(m.get("summarized")) for m in metas),
+            )
+        ]
         failed = sum(bool(m.get("summary_failed")) for m in metas)
         if failed:
             lines[0] += ", summary failed: %d" % failed
@@ -455,8 +496,14 @@ class Daemon:
         for folder in sorted((root / "sessions").glob("*")):
             meta = indexer._read_json(folder / "meta.json", None)
             try:
-                if (meta and not meta.get("summary_failed") and mirror.parse_time(meta["last_prompt_time"]) > cutoff
-                        and any("summary" not in n for n in indexer._read_json(folder / "tree.json", {}).get("structure", []))):
+                if (
+                    meta
+                    and not meta.get("summary_failed")
+                    and mirror.parse_time(meta["last_prompt_time"]) > cutoff
+                    and any(
+                        "summary" not in n for n in indexer._read_json(folder / "tree.json", {}).get("structure", [])
+                    )
+                ):
                     self.stopped.setdefault(folder.name, os.stat(meta["jsonl"]).st_mtime)
             except (OSError, KeyError):
                 pass
@@ -489,7 +536,9 @@ class Daemon:
         root = data_dir()
         with self.writing:
             try:
-                self.record_skips([(sid, indexer.index_session(sid))])  # a recorded session indexed here leaves the record
+                self.record_skips(
+                    [(sid, indexer.index_session(sid))]
+                )  # a recorded session indexed here leaves the record
             except indexer.SessionNotFound:
                 return True
             meta = indexer._read_json(root / "sessions" / sid / "meta.json", None)
@@ -585,15 +634,21 @@ class Daemon:
                 if skipped:
                     present = {path.stem for path in projects_dir().glob("*/*.jsonl")}
                     if set(skipped) - present:
-                        indexer._write(root / "skipped.json", json.dumps({s: v for s, v in skipped.items() if s in present}, sort_keys=True))
+                        indexer._write(
+                            root / "skipped.json",
+                            json.dumps({s: v for s, v in skipped.items() if s in present}, sort_keys=True),
+                        )
             finished = indexer._read_json(root / "setup.json", {}).get("finished")
             cutoff = mirror.parse_time(finished).timestamp() if finished else None
-            with workers.Pool(1, low=True) as pool:  # parsing at low priority, the commit per session so a Stop hook is not held up
+            with workers.Pool(
+                1, low=True
+            ) as pool:  # parsing at low priority, the commit per session so a Stop hook is not held up
                 duty = pool.duty()
                 for path in sorted(projects_dir().glob("*/*.jsonl")):
                     try:
                         if not (root / "sessions" / path.stem / "meta.json").exists() and (
-                                cutoff is None or path.stat().st_mtime <= cutoff):
+                            cutoff is None or path.stat().st_mtime <= cutoff
+                        ):
                             continue
                         self.index_low(path.stem, pool, duty, front=False)
                     except (OSError, indexer.SessionNotFound):
@@ -648,7 +703,9 @@ class Daemon:
                     path.unlink()
                 except FileNotFoundError:
                     pass
-            for thread in self.threads:  # a running index ends after its current group and answers before the process ends
+            for (
+                thread
+            ) in self.threads:  # a running index ends after its current group and answers before the process ends
                 thread.join()
             self.pool.close()
 

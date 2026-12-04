@@ -4,6 +4,7 @@ The plugin's messages carry run-local ids (`s<i>`, `s<i>n<j>`, `n<k>`); the reco
 JSONL line of a node's typed prompt. `fixtures` reads the indexed fixture sessions from the data folder, and
 `answer` maps each item of a message back to its stable key by matching the item's text against them.
 """
+
 import json
 import re
 import sys
@@ -35,18 +36,25 @@ def fixtures(data):
         nodes = []
         for node in structure:
             first, last = node["mirror_lines"]
-            messages = mirror.node_messages(lines[first - 1:last])
+            messages = mirror.node_messages(lines[first - 1 : last])
             replies = messages[1:]
             longest = max(replies, key=lambda m: (len(m[2]), -m[0]), default=(0, 0, ""))[2]
             tail = node.get("summary") or flat(longest)[:NODE_REPLY_CHARS]
             head = flat(messages[0][2])[:NODE_PROMPT_CHARS]
-            nodes.append({"line": node["jsonl_lines"][0], "prompt": flat(messages[0][2]),
-                          "text": head + " -> " + tail if tail else head, "messages": messages})
+            nodes.append(
+                {
+                    "line": node["jsonl_lines"][0],
+                    "prompt": flat(messages[0][2]),
+                    "text": head + " -> " + tail if tail else head,
+                    "messages": messages,
+                }
+            )
         found[folder.name] = {
             "project": meta["project"],
             "date": mirror.parse_time(meta["first_ts"]).astimezone().strftime("%Y-%m-%d"),
             "prompts": " | ".join(flat(n["title"])[:PROMPT_CHARS] for n in structure[:PROMPTS]),
-            "nodes": nodes}
+            "nodes": nodes,
+        }
     return found
 
 
@@ -67,7 +75,8 @@ def session_of(sessions, item):
     for sid, s in sessions.items():
         summary = item["summary"]
         if (item["project"], item["date"]) == (s["project"], s["date"]) and (
-                summary == s["prompts"] or summary.startswith(s["prompts"] + " — ")):
+            summary == s["prompts"] or summary.startswith(s["prompts"] + " — ")
+        ):
             return sid
     raise NoReplay("no fixture session for item %s" % item["id"])
 
@@ -99,14 +108,20 @@ def _search(sessions, recorded, body):
         picks = _picks(items, lambda i: row["node_verdicts"].get(found[i["id"]][0], {}).get(str(found[i["id"]][1])))
         return {"needs_past": row["needs_past"][-1], "picks": picks}
     found = {i["id"]: session_of(sessions, i) for i in items}  # message 1: sessions
-    return {"needs_past": row["needs_past"][0], "picks": _picks(items, lambda i: row["session_verdicts"].get(found[i["id"]]))}
+    return {
+        "needs_past": row["needs_past"][0],
+        "picks": _picks(items, lambda i: row["session_verdicts"].get(found[i["id"]])),
+    }
 
 
 def _summary(sessions, recorded, body):
     """The summary output (schema of summaries.py) for the nodes of a summary call, from the recorded summaries."""
     prompts = {flat(n["prompt"]) for n in body["nodes"]}
-    mine = [sid for sid, s in sessions.items() if s["project"] == body["project"]
-            and prompts <= {n["prompt"] for n in s["nodes"]}]
+    mine = [
+        sid
+        for sid, s in sessions.items()
+        if s["project"] == body["project"] and prompts <= {n["prompt"] for n in s["nodes"]}
+    ]
     if len(mine) != 1:
         raise NoReplay("the nodes of the summary call match %d fixture sessions" % len(mine))
     sid = mine[0]

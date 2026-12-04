@@ -1,4 +1,5 @@
 """The embedding queue of the daemon: batches, Stop-hook text first, dropped sessions (ticket 06)."""
+
 import threading
 import unittest
 

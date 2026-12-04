@@ -1,4 +1,5 @@
 """The best message inside a session or node, and the text window of a stand-in (ticket 08, design section 6.1)."""
+
 import os
 import tempfile
 import unittest
@@ -32,8 +33,13 @@ class ScopeCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.old = os.environ.get("SESSION_RECALL_DATA")
         os.environ["SESSION_RECALL_DATA"] = self.tmp.name
-        self.addCleanup(lambda: os.environ.pop("SESSION_RECALL_DATA") if self.old is None
-                        else os.environ.update(SESSION_RECALL_DATA=self.old))
+        self.addCleanup(
+            lambda: (
+                os.environ.pop("SESSION_RECALL_DATA")
+                if self.old is None
+                else os.environ.update(SESSION_RECALL_DATA=self.old)
+            )
+        )
         (Path(self.tmp.name) / "sessions.json").write_text('{"0": "sa"}')
 
     def session(self, cosines, vectors_flag=True, starts=None):
@@ -78,11 +84,22 @@ class BestMessageTest(ScopeCase):
 
 class StandInTest(ScopeCase):
     def test_a_long_message_whose_third_chunk_matches_shows_that_chunks_text_within_600_characters(self):
-        reply = "".join("filler sentence %03d. " % i for i in range(70)) + "THIRDCHUNK holds the answer. " + "tail " * 100
+        reply = (
+            "".join("filler sentence %03d. " % i for i in range(70)) + "THIRDCHUNK holds the answer. " + "tail " * 100
+        )
         stamp = "2026-03-01T10:0%d:00.000Z"
-        nodes = [{"uuid": "u%d" % i, "line": 1 + i * 2, "time": stamp % i, "text": "prompt number %d" % i,
-                  "replies": [(2 + i * 2, stamp % i, reply if i == 1 else "short")], "files": [], "end": 2 + i * 2}
-                 for i in range(2)]
+        nodes = [
+            {
+                "uuid": "u%d" % i,
+                "line": 1 + i * 2,
+                "time": stamp % i,
+                "text": "prompt number %d" % i,
+                "replies": [(2 + i * 2, stamp % i, reply if i == 1 else "short")],
+                "files": [],
+                "end": 2 + i * 2,
+            }
+            for i in range(2)
+        ]
         text, tree = mirror.render(nodes)
         folder = Path(self.tmp.name) / "sessions" / "sa"
         folder.mkdir(parents=True)

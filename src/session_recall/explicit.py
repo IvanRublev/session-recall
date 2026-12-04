@@ -1,4 +1,5 @@
 """The explicit search's Haiku stage: the top candidates judged as sessions, then as prompt nodes (design sections 6.2, 6.3)."""
+
 import json
 import threading
 import time
@@ -6,26 +7,40 @@ from datetime import datetime
 
 from . import config, haiku, mirror, pointers, scope
 
-SEARCH_PROMPT = ("You filter past Claude Code sessions for a question. Each message gives the question and a list of items "
-                 "(sessions or prompt nodes), each with an id. First set needs_past: true if the question asks about, or "
-                 "depends on, earlier work, decisions, findings or people from past sessions, explicitly or implicitly "
-                 "(why, who, what, how, or a statement that points at them); false for a request about the current task "
-                 "only. Then return only the items that likely contain the answer, with verdict yes or maybe. Prefer yes "
-                 "for the best matches.")
-PICKS_SCHEMA = {"type": "object",
-                "properties": {"needs_past": {"type": "boolean"},
-                               "picks": {"type": "array", "items": {
-                                   "type": "object",
-                                   "properties": {"id": {"type": "string"}, "verdict": {"type": "string", "enum": ["yes", "maybe"]}},
-                                   "required": ["id", "verdict"]}}},
-                "required": ["needs_past", "picks"]}
+SEARCH_PROMPT = (
+    "You filter past Claude Code sessions for a question. Each message gives the question and a list of items "
+    "(sessions or prompt nodes), each with an id. First set needs_past: true if the question asks about, or "
+    "depends on, earlier work, decisions, findings or people from past sessions, explicitly or implicitly "
+    "(why, who, what, how, or a statement that points at them); false for a request about the current task "
+    "only. Then return only the items that likely contain the answer, with verdict yes or maybe. Prefer yes "
+    "for the best matches."
+)
+PICKS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "needs_past": {"type": "boolean"},
+        "picks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "verdict": {"type": "string", "enum": ["yes", "maybe"]}},
+                "required": ["id", "verdict"],
+            },
+        },
+    },
+    "required": ["needs_past", "picks"],
+}
 CHARS_PER_TOKEN = 4  # shortcut: a character count stands in for a tokenizer; the cut only needs the order of magnitude
 ONE_LEVEL = 3  # this many candidates or fewer go in one message of prompt nodes
 SESSIONS, PER_SESSION = 5, 3
 STAND_IN_CHARS, STAND_IN_PROMPTS, STAND_IN_PROMPT_CHARS, STAND_IN_MESSAGE_CHARS = 600, 3, 90, 300
 NODE_PROMPT_CHARS, NODE_REPLY_CHARS = 200, 300
-FAILURES = {"login": "claude login expired: run claude /login", "missing": "claude CLI not found",
-            "timeout": "claude timed out", "malformed": "claude returned malformed output"}
+FAILURES = {
+    "login": "claude login expired: run claude /login",
+    "missing": "claude CLI not found",
+    "timeout": "claude timed out",
+    "malformed": "claude returned malformed output",
+}
 
 
 def _flat(text):
@@ -39,20 +54,29 @@ def _stand_in(query, session):
     best = scope.best_message(query, session, set(messages))
     if not best:
         return prompts
-    return (prompts + " — " + scope.view(messages[best[0]], query.text, best[1], STAND_IN_MESSAGE_CHARS))[:STAND_IN_CHARS]
+    return (prompts + " — " + scope.view(messages[best[0]], query.text, best[1], STAND_IN_MESSAGE_CHARS))[
+        :STAND_IN_CHARS
+    ]
 
 
 def _session_item(query, n, session):
-    return {"id": "s%d" % n, "project": session.meta["project"],
-            "date": mirror.parse_time(session.meta["first_ts"]).astimezone().strftime("%Y-%m-%d"),
-            "prompts": len(session.nodes), "summary": session.tree.get("session_summary") or _stand_in(query, session)}
+    return {
+        "id": "s%d" % n,
+        "project": session.meta["project"],
+        "date": mirror.parse_time(session.meta["first_ts"]).astimezone().strftime("%Y-%m-%d"),
+        "prompts": len(session.nodes),
+        "summary": session.tree.get("session_summary") or _stand_in(query, session),
+    }
 
 
 def _node_items(n, session):
     items = []
     for j, node in enumerate(session.nodes):
         prompt, replies = session.messages(j)[0], session.messages(j)[1:]
-        tail = node.get("summary") or _flat(max(replies, key=lambda m: (len(m[2]), -m[0]), default=(0, 0, ""))[2])[:NODE_REPLY_CHARS]
+        tail = (
+            node.get("summary")
+            or _flat(max(replies, key=lambda m: (len(m[2]), -m[0]), default=(0, 0, ""))[2])[:NODE_REPLY_CHARS]
+        )
         text = _flat(prompt[2])[:NODE_PROMPT_CHARS]
         items.append({"id": "s%dn%d" % (n, j), "text": text + " -> " + tail if tail else text})
     return items
@@ -61,8 +85,9 @@ def _node_items(n, session):
 def _picks(answer):
     """[(id, verdict)] of a reply, in order, first of each id; `needs_past` is ignored in explicit mode."""
     found = answer.get("picks")
-    if not isinstance(found, list) or not all(isinstance(p, dict) and isinstance(p.get("id"), str)
-                                              and p.get("verdict") in ("yes", "maybe") for p in found):
+    if not isinstance(found, list) or not all(
+        isinstance(p, dict) and isinstance(p.get("id"), str) and p.get("verdict") in ("yes", "maybe") for p in found
+    ):
         raise haiku.HaikuError("malformed")
     seen = {}
     for pick in found:
@@ -112,15 +137,20 @@ class _Ask:
         pause = max(until + 1 - time.time(), 2)
         if time.monotonic() + pause > self.deadline:
             raise haiku.HaikuError("limit", until)
-        self.send({"progress": "session-recall: Haiku usage limit reached; waiting for the reset at %s"
-                               % time.strftime("%H:%M", time.localtime(time.time() + pause))})
+        self.send(
+            {
+                "progress": "session-recall: Haiku usage limit reached; waiting for the reset at %s"
+                % time.strftime("%H:%M", time.localtime(time.time() + pause))
+            }
+        )
         self.cancel.wait(pause)
 
 
 def _failure(error):
     if error.kind == "limit":
         return "session-recall: Haiku usage limit reached, it resets at %s. Search again then." % time.strftime(
-            "%H:%M", time.localtime(error.until))
+            "%H:%M", time.localtime(error.until)
+        )
     return "session-recall: " + FAILURES.get(error.kind, error.kind)
 
 
@@ -129,8 +159,15 @@ def _fit(question, kept):
     `maybe` sessions go first, then the lowest score, down to one session."""
     limit = int(config.get("explicit_max_tokens")) * CHARS_PER_TOKEN
     kept = list(kept)
-    while len(kept) > 1 and len(json.dumps({"question": question, "items": [i for n, s, _ in kept for i in _node_items(n, s)]},
-                                           ensure_ascii=False)) > limit:
+    while (
+        len(kept) > 1
+        and len(
+            json.dumps(
+                {"question": question, "items": [i for n, s, _ in kept for i in _node_items(n, s)]}, ensure_ascii=False
+            )
+        )
+        > limit
+    ):
         maybe = [k for k in kept if k[2] == "maybe"]
         kept.remove((maybe or kept)[-1])
     return kept
@@ -179,8 +216,13 @@ def run(query, rows, send, want=None):
             kept = [(n, s, "yes") for n, s in enumerate(sessions)]
         else:
             send({"progress": "session-recall: asking Haiku about %d sessions" % len(sessions)})
-            verdicts = dict(asking.ask([_session_item(query, n, s) for n, s in enumerate(sessions)],
-                                       {"s%d" % n for n in range(len(sessions))}, [s.sid for s in sessions]))
+            verdicts = dict(
+                asking.ask(
+                    [_session_item(query, n, s) for n, s in enumerate(sessions)],
+                    {"s%d" % n for n in range(len(sessions))},
+                    [s.sid for s in sessions],
+                )
+            )
             kept = [(n, s, verdicts["s%d" % n]) for n, s in enumerate(sessions) if "s%d" % n in verdicts]
         if not kept:
             return nothing

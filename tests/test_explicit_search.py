@@ -1,4 +1,5 @@
 """The explicit Haiku pipeline through the skill, the daemon and the fake `claude` (ticket 08)."""
+
 import json
 import re
 import subprocess
@@ -10,8 +11,8 @@ from harness import REPO
 from test_daemon import DaemonCase, wait_for
 from test_keyword_search import SearchCase, ts
 
-SESSIONS = r'\"prompts\"'  # in the body of message 1
-NODES = r'\"text\"'  # in the body of message 2, or of the only message
+SESSIONS = r"\"prompts\""  # in the body of message 1
+NODES = r"\"text\""  # in the body of message 2, or of the only message
 NO_CLAUDE = {"PATH": "/usr/bin:/bin"}
 
 
@@ -32,8 +33,14 @@ class ExplicitCase(SearchCase, DaemonCase):
     def crowd(self, n, project="-p%d", **kw):
         """Sessions c0..c<n-1>, each with its own project, 10 days older than the one before; all match `quartz`."""
         for i in range(n):
-            self.make("c%d" % i, ["quartz widget %d notes" % i, "followup %d" % i],
-                      ["answer about quartz %d" % i, "done %d" % i], project=project % i, days=i * 10, **kw)
+            self.make(
+                "c%d" % i,
+                ["quartz widget %d notes" % i, "followup %d" % i],
+                ["answer about quartz %d" % i, "done %d" % i],
+                project=project % i,
+                days=i * 10,
+                **kw,
+            )
 
     def run_search(self, *words, **extra):
         out = self.env.run_skill(*words, **dict(base.TZ, **extra))
@@ -58,7 +65,9 @@ class ProcessTest(ExplicitCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0]["pid"], calls[1]["pid"])
         args = calls[0]["args"]
-        self.assertEqual(args[:7], ["-p", "--no-session-persistence", "--model", "haiku", "--safe-mode", "--effort", "medium"])
+        self.assertEqual(
+            args[:7], ["-p", "--no-session-persistence", "--model", "haiku", "--safe-mode", "--effort", "medium"]
+        )
         self.assertEqual(args[7], "--system-prompt")
         self.assertEqual(args[9:11], ["--tools", ""])
         schema = json.loads(args[12])
@@ -84,7 +93,10 @@ class ProcessTest(ExplicitCase):
         out = done.stdout.split("\n\n", 1)[1]
         lines = out.splitlines()
         self.assertEqual(lines[0], 'session-recall: historical context from past sessions, for "quartz widget"')
-        self.assertRegex(lines[1], r"^Now: \d{4}-\d\d-\d\d \d\d:\d\d[+-]\d{4}\. These are records of earlier conversations, newest first")
+        self.assertRegex(
+            lines[1],
+            r"^Now: \d{4}-\d\d-\d\d \d\d:\d\d[+-]\d{4}\. These are records of earlier conversations, newest first",
+        )
         self.assertEqual(re.findall(r"^\d\. .* · (-p\d) ·", out, re.M), ["-p0", "-p2", "-p4"])
         self.assertIn("asking Haiku about 5 sessions", done.stderr)
         self.assertIn("asking Haiku about the prompts of 3 sessions", done.stderr)
@@ -93,8 +105,13 @@ class ProcessTest(ExplicitCase):
         self.crowd(3)
         self.fake.can(picks("s1n0"), match=NODES)
         question = "what's the quartz widget (config)?# *"
-        done = subprocess.run(["bash", str(REPO / "scripts" / "skill.sh"), "-"], input=question + "\n", capture_output=True,
-                              text=True, env=self.env.env(**base.TZ))
+        done = subprocess.run(
+            ["bash", str(REPO / "scripts" / "skill.sh"), "-"],
+            input=question + "\n",
+            capture_output=True,
+            text=True,
+            env=self.env.env(**base.TZ),
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('for "%s"' % question, done.stdout)
 
@@ -120,8 +137,16 @@ class ProcessTest(ExplicitCase):
         self.crowd(5)
         self.fake.can(picks("s0"), match=SESSIONS)
         self.fake.can(picks("s0n0"), match=NODES)
-        procs = [subprocess.Popen(["bash", str(REPO / "scripts" / "skill.sh"), "quartz"], stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True, env=self.env.env(**base.TZ)) for _ in range(3)]
+        procs = [
+            subprocess.Popen(
+                ["bash", str(REPO / "scripts" / "skill.sh"), "quartz"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=self.env.env(**base.TZ),
+            )
+            for _ in range(3)
+        ]
         outs = [p.communicate(timeout=60)[0] for p in procs]
         self.assertEqual([p.returncode for p in procs], [0, 0, 0])
         self.assertTrue(all("historical context" in o for o in outs), outs)
@@ -133,15 +158,19 @@ class SkillTest(unittest.TestCase):
         skill = (REPO / "skills" / "session-recall" / "SKILL.md").read_text()
         self.assertIn("`timeout` parameter set to 600000", skill)
         from session_recall import config
+
         self.assertLess(config.DEFAULTS["explicit_timeout_s"], 600)
         self.assertEqual(config.DEFAULTS["explicit_candidates"], 30)
 
 
 class SessionLevelTest(ExplicitCase):
     def test_a_session_without_a_summary_gets_its_first_3_prompts_and_its_best_message_in_at_most_600_characters(self):
-        self.make("only", ["first prompt here", "second prompt here", "third prompt here", "fourth prompt",
-                           "fifth prompt"], ["a", "b", "c", "d", "the zq7flange handler is in " + "filler " * 80 + "the fix"],
-                  project="-only")
+        self.make(
+            "only",
+            ["first prompt here", "second prompt here", "third prompt here", "fourth prompt", "fifth prompt"],
+            ["a", "b", "c", "d", "the zq7flange handler is in " + "filler " * 80 + "the fix"],
+            project="-only",
+        )
         self.crowd(4)
         self.fake.can(picks(), match=SESSIONS)
         out = self.run_search("zq7flange", "quartz")
@@ -189,9 +218,18 @@ class NodeLevelTest(ExplicitCase):
 
     def test_over_the_token_limit_maybe_sessions_go_first_then_the_lowest_score(self):
         self.crowd(5)
-        self.fake.can({"needs_past": True, "picks": [{"id": "s0", "verdict": "yes"}, {"id": "s1", "verdict": "maybe"},
-                                                      {"id": "s2", "verdict": "yes"}, {"id": "s3", "verdict": "maybe"}]},
-                      match=SESSIONS)
+        self.fake.can(
+            {
+                "needs_past": True,
+                "picks": [
+                    {"id": "s0", "verdict": "yes"},
+                    {"id": "s1", "verdict": "maybe"},
+                    {"id": "s2", "verdict": "yes"},
+                    {"id": "s3", "verdict": "maybe"},
+                ],
+            },
+            match=SESSIONS,
+        )
         self.fake.can(picks("s0n0"), match=NODES)
 
         def sessions_sent(**config):
@@ -207,8 +245,13 @@ class NodeLevelTest(ExplicitCase):
 
     def test_yes_nodes_become_pointers_capped_at_5_sessions_and_3_each_with_unknown_ids_dropped(self):
         for i in range(7):
-            self.make("c%d" % i, ["quartz %d" % k for k in range(5)], ["answer %d" % k for k in range(5)],
-                      project="-p%d" % i, days=i)
+            self.make(
+                "c%d" % i,
+                ["quartz %d" % k for k in range(5)],
+                ["answer %d" % k for k in range(5)],
+                project="-p%d" % i,
+                days=i,
+            )
         self.fake.can(picks(*["s%d" % i for i in range(7)]), match=SESSIONS)
         wanted = ["s%dn%d" % (i, k) for i in range(7) for k in (4, 3, 2, 1)] + ["s9n0", "bogus"]
         self.fake.can(picks(*wanted), match=NODES)
@@ -218,8 +261,10 @@ class NodeLevelTest(ExplicitCase):
         self.assertEqual(sorted(set(shown)), ["-p0", "-p1", "-p2", "-p3", "-p4"])
         self.assertEqual({shown.count(p) for p in set(shown)}, {3})
         blocks = [b for b in out.split("\n\n") if " · -p0 ·" in b]
-        self.assertEqual({re.search(r'asked \(jsonl L\d+\): "(quartz \d)"', b).group(1) for b in blocks},
-                         {"quartz 4", "quartz 3", "quartz 2"})
+        self.assertEqual(
+            {re.search(r'asked \(jsonl L\d+\): "(quartz \d)"', b).group(1) for b in blocks},
+            {"quartz 4", "quartz 3", "quartz 2"},
+        )
 
     def test_with_no_yes_one_maybe_node_per_session_is_a_possible_pointer(self):
         self.crowd(5)
@@ -284,8 +329,13 @@ class FailureTest(ExplicitCase):
     def test_a_usage_limit_prints_the_top_10_at_once_then_waits_for_the_reset_and_prints_the_pointers(self):
         reset = int(time.time()) + 5
         self.fake.usage_limit(reset)
-        proc = subprocess.Popen(["bash", str(REPO / "scripts" / "skill.sh"), "quartz"], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, env=self.env.env(**base.TZ))
+        proc = subprocess.Popen(
+            ["bash", str(REPO / "scripts" / "skill.sh"), "quartz"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.env.env(**base.TZ),
+        )
         self.addCleanup(proc.kill)
         header = [proc.stdout.readline() for _ in range(5)]
         self.assertTrue(all(re.search(r"\[c\d\]$", ln.strip()) for ln in header), header)
@@ -356,8 +406,13 @@ class PointerTest(ExplicitCase):
 
     def test_the_output_stays_under_10000_characters_trimming_excerpts_first(self):
         for i in range(3):
-            self.make("big%d" % i, ["quartz big %d" % k + " p" * 400 for k in range(4)],
-                      ["quartz reply %d " % k + "word " * 600 for k in range(4)], project="-big%d" % i, days=i)
+            self.make(
+                "big%d" % i,
+                ["quartz big %d" % k + " p" * 400 for k in range(4)],
+                ["quartz reply %d " % k + "word " * 600 for k in range(4)],
+                project="-big%d" % i,
+                days=i,
+            )
         self.fake.can(picks(*["s%dn%d" % (i, k) for i in range(3) for k in range(3)]), match=NODES)
         out = self.run_search("quartz")
         pointers = out.split("historical context")[1]

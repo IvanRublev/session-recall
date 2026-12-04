@@ -1,4 +1,5 @@
 """Haiku summaries through the daemon: the runner's flags, the failure kinds, the wait after a turn and the batching (ticket 07)."""
+
 import json
 import shutil
 import time
@@ -34,7 +35,10 @@ class SummaryCase(DaemonCase):
     def talk(self, prompts, stamp=base.at, sid="s1"):
         records = []
         for i, text in enumerate(prompts):
-            records += [base.user("%s-u%d" % (sid, i), text, stamp(i * 2)), base.reply("answer to " + text, stamp(i * 2 + 1))]
+            records += [
+                base.user("%s-u%d" % (sid, i), text, stamp(i * 2)),
+                base.reply("answer to " + text, stamp(i * 2 + 1)),
+            ]
         return records
 
     def stop(self, sid="s1", **extra):
@@ -78,8 +82,20 @@ class RunnerTest(SummaryCase):
         wait_for(lambda: self.summarized())
         [call] = self.env.fake_claude.calls()
         args = call["args"]
-        self.assertEqual(args[:9], ["-p", "--no-session-persistence", "--model", "haiku", "--safe-mode", "--effort", "medium",
-                                    "--system-prompt", args[8]])
+        self.assertEqual(
+            args[:9],
+            [
+                "-p",
+                "--no-session-persistence",
+                "--model",
+                "haiku",
+                "--safe-mode",
+                "--effort",
+                "medium",
+                "--system-prompt",
+                args[8],
+            ],
+        )
         self.assertTrue(args[8])
         self.assertEqual(args[9:12], ["--tools", "", "--json-schema"])
         self.assertIn("node_summaries", json.loads(args[12]).get("properties", {}))
@@ -97,7 +113,10 @@ class RunnerTest(SummaryCase):
         tree = self.tree()
         self.assertEqual([n["summary"] for n in tree["structure"]], ["summary of node 1", "summary of node 2"])
         self.assertEqual(tree["session_summary"], "what the session did")
-        self.assertEqual(self.status().strip(), "sessions indexed: 1, with vectors: 0, summarized: 1\nindexing: on\ninteractive recall: on")
+        self.assertEqual(
+            self.status().strip(),
+            "sessions indexed: 1, with vectors: 0, summarized: 1\nindexing: on\ninteractive recall: on",
+        )
 
 
 class WaitTest(SummaryCase):
@@ -114,7 +133,8 @@ class WaitTest(SummaryCase):
         self.two_prompts()
         later = datetime.now(timezone.utc) + timedelta(seconds=0.5)
         records = self.talk(["alpha prompt", "beta prompt"]) + [
-            base.user("s1-u2", "gamma prompt", later.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))]
+            base.user("s1-u2", "gamma prompt", later.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        ]
         self.write("s1", records)
         time.sleep(WAIT * 2.5)
         self.assertEqual(self.env.fake_claude.calls(), [])
@@ -131,7 +151,10 @@ class WaitTest(SummaryCase):
         wait_for(lambda: self.indexed("s1"))
         time.sleep(WAIT * 2.5)
         self.assertEqual(self.env.fake_claude.calls(), [])
-        self.assertEqual(self.status().strip(), "sessions indexed: 1, with vectors: 0, summarized: 0\nindexing: on\ninteractive recall: on")
+        self.assertEqual(
+            self.status().strip(),
+            "sessions indexed: 1, with vectors: 0, summarized: 0\nindexing: on\ninteractive recall: on",
+        )
 
     def test_later_turns_summarize_only_the_new_nodes_and_rewrite_the_session_summary_from_the_earlier_one(self):
         self.env.fake_claude.can(answer(1, 2, session="first version"), match='"previous_session_summary": ""')
@@ -144,8 +167,10 @@ class WaitTest(SummaryCase):
         second = self.env.fake_claude.calls()[1]
         self.assertEqual([n["id"] for n in self.stdin(second)["nodes"]], ["n3"])
         self.assertEqual(self.stdin(second)["previous_session_summary"], "first version")
-        self.assertEqual([n["summary"] for n in self.tree()["structure"]],
-                         ["summary of node 1", "summary of node 2", "summary of node 3"])
+        self.assertEqual(
+            [n["summary"] for n in self.tree()["structure"]],
+            ["summary of node 1", "summary of node 2", "summary of node 3"],
+        )
 
 
 class SplitTest(SummaryCase):
@@ -182,7 +207,9 @@ class FailureTest(SummaryCase):
         self.assertGreaterEqual(time.time(), reset)
         self.assertNotIn("usage limit", self.status())
 
-    def test_an_expired_login_pauses_haiku_work_shows_in_status_and_session_start_and_ends_with_the_next_good_call(self):
+    def test_an_expired_login_pauses_haiku_work_shows_in_status_and_session_start_and_ends_with_the_next_good_call(
+        self,
+    ):
         self.env.fake_claude.fail("login")
         self.env.fake_claude.can(answer(1, 2))
         self.two_prompts()

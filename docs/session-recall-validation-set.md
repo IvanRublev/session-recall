@@ -41,7 +41,7 @@ The set holds 22 queries: 11 fact, 2 why, 4 context, 3 who, 2 indirect who. Row 
 
 ## Typed-prompt filter decisions
 
-The sample showed records that the typed-prompt rule in the design (§1) lets through. Only real dialogue is indexed:
+The sample showed records that the typed-prompt rule in the design (§2) lets through. Only real dialogue is indexed:
 
 - `[Request interrupted by user]` and `[Request interrupted by user for tool use]` records are dropped.
 - `<ide_opened_file>` and `<ide_selection>` blocks are stripped; the text the user typed after them is kept.

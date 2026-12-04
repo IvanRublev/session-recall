@@ -20,8 +20,10 @@ def interactive(argv):
         for pattern in ("*.json", "*.running"):
             for path in pending.glob(pattern):
                 path.unlink(missing_ok=True)
-        print("session-recall: interactive recall is off. /session-recall <query> still searches earlier sessions. "
-              "Turn it on with /session-recall interactive on.")
+        print(
+            "session-recall: interactive recall is off. /session-recall <query> still searches earlier sessions. "
+            "Turn it on with /session-recall interactive on."
+        )
     elif argv == ["on"]:
         marker.unlink(missing_ok=True)
         print("session-recall: interactive recall is on.")
@@ -43,8 +45,10 @@ def index_switch(word):
             ipc.call("exit", timeout=2)
         except (OSError, ValueError):
             pass
-        print("session-recall: indexing is off and the daemon is stopped. Searches and indexing wait for "
-              "/session-recall index on.")
+        print(
+            "session-recall: indexing is off and the daemon is stopped. Searches and indexing wait for "
+            "/session-recall index on."
+        )
     else:
         marker.unlink(missing_ok=True)
         print("session-recall: indexing is on.")
@@ -69,8 +73,10 @@ def main(argv):
         if len(flags) > 1 or len(rest) > 1:
             print("Usage: /session-recall index [--capped|--full] [period|session-id]")
             return 1
-        op, args = "index", {"target": rest[0] if rest else None, "mode": MODES[flags[0]] if flags else "capped",
-                                  "progress": True}
+        op, args = (
+            "index",
+            {"target": rest[0] if rest else None, "mode": MODES[flags[0]] if flags else "capped", "progress": True},
+        )
     elif argv in (["status"], ["index", "status"]):
         op, args = "status", {}
     elif argv:
@@ -92,6 +98,7 @@ def main(argv):
             if reply.get("done"):  # an index pass: one part per session, as in setup's history pass
                 passed = True
                 from .setup import progress_line  # heavy imports, so only a pass loads them
+
                 line = progress_line(reply["done"], reply["total"], reply["mtime"], time.monotonic() - begin)
                 print(line, flush=True)
                 status.progress(line)

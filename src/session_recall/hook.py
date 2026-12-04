@@ -15,8 +15,12 @@ STOP_NOTE = "session-recall: historical context from past sessions is in %s. Rea
 def typed(payload):
     """True for a prompt the user typed in the main conversation that is long enough to search (design section 5, step 1)."""
     prompt = payload.get("prompt")
-    return (payload.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit" and isinstance(prompt, str)
-            and len(prompt.split()) >= MIN_WORDS and not prompt.startswith(("<agent-message", "<task-notification")))
+    return (
+        payload.get("hook_event_name", "UserPromptSubmit") == "UserPromptSubmit"
+        and isinstance(prompt, str)
+        and len(prompt.split()) >= MIN_WORDS
+        and not prompt.startswith(("<agent-message", "<task-notification"))
+    )
 
 
 def _pending(sid, suffix=".json"):
@@ -41,7 +45,9 @@ def wait_for_result(sid, limit=STOP_WAIT):
     """The pending result once it appears; None when the search ends without one or `limit` seconds pass."""
     deadline = time.monotonic() + limit
     while True:
-        running = _pending(sid, ".running").exists()  # read before the result: the daemon writes it, then ends `.running`
+        running = _pending(
+            sid, ".running"
+        ).exists()  # read before the result: the daemon writes it, then ends `.running`
         try:
             return json.loads(_pending(sid).read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -52,7 +58,9 @@ def wait_for_result(sid, limit=STOP_WAIT):
 
 
 def deliver(event, text):
-    print(json.dumps({"suppressOutput": True, "hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+    print(
+        json.dumps({"suppressOutput": True, "hookSpecificOutput": {"hookEventName": event, "additionalContext": text}})
+    )
 
 
 def main(argv):

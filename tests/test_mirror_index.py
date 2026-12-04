@@ -12,17 +12,28 @@ TZ = {"TZ": "Europe/Berlin"}
 
 def user(uuid, text, ts, **extra):
     content = text if isinstance(text, list) else [{"type": "text", "text": text}]
-    return dict({"type": "user", "uuid": uuid, "timestamp": ts, "message": {"role": "user", "content": content}}, **extra)
+    return dict(
+        {"type": "user", "uuid": uuid, "timestamp": ts, "message": {"role": "user", "content": content}}, **extra
+    )
 
 
 def reply(text, ts, **extra):
-    return dict({"type": "assistant", "timestamp": ts,
-                 "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}, **extra)
+    return dict(
+        {
+            "type": "assistant",
+            "timestamp": ts,
+            "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+        },
+        **extra,
+    )
 
 
 def tool(name, args, ts):
-    return {"type": "assistant", "timestamp": ts,
-            "message": {"role": "assistant", "content": [{"type": "tool_use", "name": name, "input": args}]}}
+    return {
+        "type": "assistant",
+        "timestamp": ts,
+        "message": {"role": "assistant", "content": [{"type": "tool_use", "name": name, "input": args}]},
+    }
 
 
 def tool_result(ts):
@@ -91,8 +102,12 @@ class TypedPromptTest(IndexCase):
             user("b2", "<bash-stdout>x</bash-stdout>", at(6)),
             user("h", "Stop hook feedback: no", at(6)),
             user("a", "<agent-message>back</agent-message>", at(6)),
-            user("u2", "<command-message>go</command-message>\n<command-name>/go</command-name>\n"
-                       "<command-args>now fast</command-args>", at(7)),
+            user(
+                "u2",
+                "<command-message>go</command-message>\n<command-name>/go</command-name>\n"
+                "<command-args>now fast</command-args>",
+                at(7),
+            ),
             reply("answer two", at(8)),
             user("u3", "third prompt", at(9)),
         ]
@@ -105,15 +120,18 @@ class TypedPromptTest(IndexCase):
         self.assertEqual([n["node_id"] for n in self.session("s1", "tree.json")["structure"]], ["u1", "u2", "u3"])
 
     def test_files_line_has_tool_paths_and_tool_results_are_dropped(self):
-        self.write("s1", [
-            user("u1", "go", at(0)),
-            tool("Read", {"file_path": "/a/b.py"}, at(1)),
-            tool("Grep", {"pattern": "x", "path": "/c/d"}, at(1)),
-            tool("Bash", {"command": "cd /e/f && cat x 2>/dev/null; ls /a/b.py"}, at(1)),
-            tool_result(at(2)),
-            reply("done", at(3)),
-            user("u2", "again", at(4)),
-        ])
+        self.write(
+            "s1",
+            [
+                user("u1", "go", at(0)),
+                tool("Read", {"file_path": "/a/b.py"}, at(1)),
+                tool("Grep", {"pattern": "x", "path": "/c/d"}, at(1)),
+                tool("Bash", {"command": "cd /e/f && cat x 2>/dev/null; ls /a/b.py"}, at(1)),
+                tool_result(at(2)),
+                reply("done", at(3)),
+                user("u2", "again", at(4)),
+            ],
+        )
         self.index("s1")
         mirror = self.session("s1", "mirror.md")
         self.assertIn("Files: /a/b.py, /c/d, /e/f\n", mirror)
@@ -122,13 +140,16 @@ class TypedPromptTest(IndexCase):
 
 class TreeTest(IndexCase):
     def test_headings_bold_lines_and_open_fence_in_replies_do_not_change_nodes(self):
-        self.write("s1", [
-            user("u1", "# not a heading\nsecond line", at(0)),
-            reply("# Big\n**Bold only**\n```\nunclosed fence\n## Inner", at(1)),
-            user("u2", "next", at(2)),
-            reply("   ### Indented\ntext", at(3)),
-            user("u3", "last", at(4)),
-        ])
+        self.write(
+            "s1",
+            [
+                user("u1", "# not a heading\nsecond line", at(0)),
+                reply("# Big\n**Bold only**\n```\nunclosed fence\n## Inner", at(1)),
+                user("u2", "next", at(2)),
+                reply("   ### Indented\ntext", at(3)),
+                user("u3", "last", at(4)),
+            ],
+        )
         self.index("s1")
         self.assertEqual(self.titles("s1"), ["\\# not a heading", "next", "last"])
         mirror = self.session("s1", "mirror.md")
@@ -167,13 +188,16 @@ class TreeTest(IndexCase):
 
 class OddInputTest(IndexCase):
     def test_odd_records_do_not_stop_indexing(self):
-        self.write("s1", [
-            user("u1", "a", at(0)),
-            {"type": "assistant", "message": {"content": ["bare", {"type": "text", "text": 5}]}},
-            {"type": "assistant", "message": "x", "timestamp": "garbage"},
-            tool("Bash", {"command": 7}, at(1)),
-            {"type": "user", "uuid": "nots", "message": {"content": "no timestamp"}},
-        ])
+        self.write(
+            "s1",
+            [
+                user("u1", "a", at(0)),
+                {"type": "assistant", "message": {"content": ["bare", {"type": "text", "text": 5}]}},
+                {"type": "assistant", "message": "x", "timestamp": "garbage"},
+                tool("Bash", {"command": 7}, at(1)),
+                {"type": "user", "uuid": "nots", "message": {"content": "no timestamp"}},
+            ],
+        )
         self.index("s1")
         self.assertEqual(self.titles("s1"), ["a", "no timestamp"])
 
@@ -207,8 +231,10 @@ class MetaTest(IndexCase):
         self.index("s1")
         meta = self.session("s1", "meta.json")
         st = path.stat()
-        self.assertEqual((meta["jsonl"], meta["project"], meta["mtime"], meta["size"]),
-                         (str(path), "-proj", st.st_mtime_ns, st.st_size))
+        self.assertEqual(
+            (meta["jsonl"], meta["project"], meta["mtime"], meta["size"]),
+            (str(path), "-proj", st.st_mtime_ns, st.st_size),
+        )
         self.assertEqual((meta["last_prompt_time"], meta["vectors"], meta["summarized"]), (at(1), False, False))
         self.assertEqual(json.loads((self.env.data / "sessions.json").read_text()), {"0": "s1"})
 
@@ -233,8 +259,11 @@ class ForkTest(IndexCase):
     def pair(self, original, fork, fork_ts=None):
         shared = [user("p1", "shared one", at(0)), reply("r1", at(1)), user("p2", "shared two", at(2))]
         self.write(original, shared)
-        self.write(fork, [dict(r, **({"timestamp": fork_ts} if fork_ts and i == 0 else {}))
-                          for i, r in enumerate(shared)] + [user("p3", "fork only", at(5))])
+        self.write(
+            fork,
+            [dict(r, **({"timestamp": fork_ts} if fork_ts and i == 0 else {})) for i, r in enumerate(shared)]
+            + [user("p3", "fork only", at(5))],
+        )
 
     def node_ids(self, sid):
         return [n["node_id"] for n in self.session(sid, "tree.json")["structure"]]

@@ -1,5 +1,6 @@
 """Embedding with nomic-embed-text-v1.5, and the capped child process that does it in the background
 (design section 8, Background embedder)."""
+
 import base64
 import json
 import os
@@ -22,6 +23,7 @@ SRC = Path(__file__).resolve().parent.parent
 
 def _unit(rows):
     import numpy
+
     rows = numpy.array(list(rows), dtype="float32")
     return rows / numpy.linalg.norm(rows, axis=1, keepdims=True)
 
@@ -155,7 +157,7 @@ class Pool:
                 self.running = True
             low = job.pos + BATCH
             try:
-                matrix = self._embed(job.texts[job.pos:low])
+                matrix = self._embed(job.texts[job.pos : low])
             except Exception:
                 traceback.print_exc()
                 self._end_child()
@@ -168,6 +170,7 @@ class Pool:
             if finished and matrix is not None and not job.dropped:
                 try:
                     import numpy
+
                     self.done(job, numpy.concatenate(job.parts))
                 except Exception:
                     traceback.print_exc()
@@ -183,6 +186,7 @@ class Pool:
     def _embed(self, texts):
         """The rows for `texts`, computed by the child; it starts on first use."""
         import numpy
+
         if self.child is None or self.child.poll() is not None:
             self.child = self._spawn()
         self.child.stdin.write((json.dumps({"texts": texts}) + "\n").encode("utf-8"))

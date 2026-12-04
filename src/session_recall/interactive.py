@@ -1,4 +1,5 @@
 """One interactive search: a typed prompt ranked, judged by Haiku and turned into the pending result (design section 5)."""
+
 import threading
 import traceback
 from datetime import datetime
@@ -70,5 +71,9 @@ class Search:
             return None
         sids = sorted({p["sid"] for p in chosen})
         self.want(set(sids))
-        return {"question": self.prompt, "yes": any(not p["possible"] for p in chosen), "sessions": sids,
-                "text": pointers.render(self.prompt, chosen, datetime.now())}
+        return {
+            "question": self.prompt,
+            "yes": any(not p["possible"] for p in chosen),
+            "sessions": sids,
+            "text": pointers.render(self.prompt, chosen, datetime.now()),
+        }

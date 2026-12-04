@@ -1,4 +1,5 @@
 """Index one session: mirror.md, tree.json, keyword documents and meta.json in the data folder, no LLM call."""
+
 import calendar
 import json
 import os
@@ -133,6 +134,7 @@ def _same(sid, stat):
 
 class Skip(str):
     """A "skipped: ..." status line that carries the (mtime_ns, size) of the JSONL it was parsed from, for the skip record."""
+
     stamp = None
 
 
@@ -142,7 +144,10 @@ def _skip(line, stat):
     return skip
 
 
-_skip_file = (None, {})  # (stat of skipped.json, its records): a worker reads the file again only when the daemon rewrote it
+_skip_file = (
+    None,
+    {},
+)  # (stat of skipped.json, its records): a worker reads the file again only when the daemon rewrote it
 
 
 def _recorded_skip(sid, stat):
@@ -190,8 +195,13 @@ def prepare(sid, force=False, path=None):
     nodes = mirror.nodes_of(records, len(raw), sid)
     if len(nodes) < 2:
         return _skip(NONINFORMATIVE[1], stat)
-    return {"path": str(path), "mtime": stat.st_mtime_ns, "size": stat.st_size, "nodes": nodes,
-            "first_ts": mirror.first_timestamp(records)}
+    return {
+        "path": str(path),
+        "mtime": stat.st_mtime_ns,
+        "size": stat.st_size,
+        "nodes": nodes,
+        "first_ts": mirror.first_timestamp(records),
+    }
 
 
 def index_session(sid, force=False, gone=None, prepared=None):
@@ -284,24 +294,36 @@ def _stage(sid, force, gone, prepared):
             node["summary"] = summaries[node["node_id"]]
     closed = structure[:-1]
     meta = {
-        "jsonl": str(path), "project": path.parent.name, "mtime": prepared["mtime"], "size": prepared["size"],
-        "last_prompt_time": nodes[-1]["time"], "first_ts": first_ts,
+        "jsonl": str(path),
+        "project": path.parent.name,
+        "mtime": prepared["mtime"],
+        "size": prepared["size"],
+        "last_prompt_time": nodes[-1]["time"],
+        "first_ts": first_ts,
         "summarized": bool(old_meta.get("summarized")) and all("summary" in n for n in closed),
         "forked_from": sorted(forked_from),
     }
     tree = dict({k: v for k, v in old_tree.items() if k != "structure"}, doc_name=sid, structure=structure)
 
-    for heir, (heir_tree, ids) in heirs.items():  # before this session drops the nodes, so a kill here is redone by the next run
+    for heir, (
+        heir_tree,
+        ids,
+    ) in heirs.items():  # before this session drops the nodes, so a kill here is redone by the next run
         _move_vectors(root, (sid, old_tree), (heir, heir_tree), ids, move=True)
         heir_meta = _read_json(root / "sessions" / heir / "meta.json", {})
-        _write_json(root / "sessions" / heir / "meta.json", dict(heir_meta, vectors=vectors.has_rows(root, session_index(root, heir))))
+        _write_json(
+            root / "sessions" / heir / "meta.json",
+            dict(heir_meta, vectors=vectors.has_rows(root, session_index(root, heir))),
+        )
     _write(folder / "mirror.md", text)
     _write_json(folder / "tree.json", tree)
     if gone:
         _move_vectors(root, (gone, gone_tree), (sid, tree), [n["node_id"] for n in structure], move=False)
     meta["vectors"] = vectors.has_rows(root, idx)
     _staged[sid] = (me, tree)
-    messages = [(n["line"], n["text"]) for n in kept] + [(number, text) for n in kept for number, _, text in n["replies"]]
+    messages = [(n["line"], n["text"]) for n in kept] + [
+        (number, text) for n in kept for number, _, text in n["replies"]
+    ]
 
     def finish():
         _staged.pop(sid, None)
@@ -369,9 +391,17 @@ def _move_vectors(root, src, dst, node_ids, move):
         if dst_node is None or src_node["node_id"] not in node_ids:
             continue
         src_line, dst_line = src_node["jsonl_lines"][0], dst_node["jsonl_lines"][0]
-        by_uuid = {u: int(n) for n, u in (dst_node.get("message_uuids") or {str(dst_line): dst_node["node_id"]}).items()}
-        nodes[src_line] = (dst_line, {int(n): by_uuid[u] for n, u in
-                                      (src_node.get("message_uuids") or {str(src_line): src_node["node_id"]}).items() if u in by_uuid})
+        by_uuid = {
+            u: int(n) for n, u in (dst_node.get("message_uuids") or {str(dst_line): dst_node["node_id"]}).items()
+        }
+        nodes[src_line] = (
+            dst_line,
+            {
+                int(n): by_uuid[u]
+                for n, u in (src_node.get("message_uuids") or {str(src_line): src_node["node_id"]}).items()
+                if u in by_uuid
+            },
+        )
     if nodes:
         vectors.hand_off(root, session_index(root, src[0]), session_index(root, dst[0]), nodes, move)
 

@@ -1,4 +1,5 @@
 """Setup, step 2: the pinned model download with range requests, resume, checksums and progress."""
+
 import hashlib
 import http.server
 import os
@@ -29,7 +30,7 @@ class Server:
                 pass
 
             def do_GET(self):
-                name = self.path[len(PREFIX):]
+                name = self.path[len(PREFIX) :]
                 body = outer.files[name]
                 start = 0
                 header = self.headers.get("Range")
@@ -50,7 +51,7 @@ class Server:
                 self.end_headers()
                 if name in outer.cut_once:
                     outer.cut_once.discard(name)
-                    self.wfile.write(body[start:start + (len(body) - start) // 2])
+                    self.wfile.write(body[start : start + (len(body) - start) // 2])
                     self.wfile.flush()
                     self.connection.close()
                     return
@@ -66,8 +67,9 @@ class Server:
 
 
 def manifest(contents):
-    return [{"path": path, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
-            for path, body in contents.items()]
+    return [
+        {"path": path, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()} for path, body in contents.items()
+    ]
 
 
 CONTENTS = {"onnx/model.onnx": bytes(range(256)) * 4000, "tokenizer.json": b"{}" * 300, "config.json": b'{"a": 1}'}
@@ -96,12 +98,16 @@ class ModelCase(unittest.TestCase):
 class PinnedTest(unittest.TestCase):
     def test_the_five_files_and_their_pins_come_from_the_design(self):
         self.assertEqual(model.REVISION, "e9b6763023c676ca8431644204f50c2b100d9aab")
-        self.assertEqual({f["path"]: f["sha256"] for f in model.FILES}, {
-            "onnx/model.onnx": "147d5aa88c2101237358e17796cf3a227cead1ec304ec34b465bb08e9d952965",
-            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
-            "tokenizer_config.json": "d7e0000bcc80134debd2222220427e6bf5fa20a669f40a0d0d1409cc18e0a9bc",
-            "special_tokens_map.json": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
-            "config.json": "9ab00bd92cee80a569f708140b7b6c1661a65891ff3765b1519e181ba2f2c92b"})
+        self.assertEqual(
+            {f["path"]: f["sha256"] for f in model.FILES},
+            {
+                "onnx/model.onnx": "147d5aa88c2101237358e17796cf3a227cead1ec304ec34b465bb08e9d952965",
+                "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+                "tokenizer_config.json": "d7e0000bcc80134debd2222220427e6bf5fa20a669f40a0d0d1409cc18e0a9bc",
+                "special_tokens_map.json": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+                "config.json": "9ab00bd92cee80a569f708140b7b6c1661a65891ff3765b1519e181ba2f2c92b",
+            },
+        )
         self.assertEqual(sum(f["size"] for f in model.FILES), 548026095)
 
 
@@ -117,7 +123,9 @@ class LoadTest(ModelCase):
         fake.TextEmbedding = TextEmbedding
         with mock.patch.dict(sys.modules, {"fastembed": fake}):
             model.load()
-        self.assertEqual(calls, [{"model_name": model.REPO, "cache_dir": str(model.cache_dir()), "local_files_only": True}])
+        self.assertEqual(
+            calls, [{"model_name": model.REPO, "cache_dir": str(model.cache_dir()), "local_files_only": True}]
+        )
 
 
 class DownloadTest(ModelCase):
@@ -135,8 +143,15 @@ class DownloadTest(ModelCase):
         self.server.on_request = lambda: before.append(list(self.lines))
         self.download()
         text = "\n".join(before[0])
-        for want in (model.REPO, model.REVISION, "onnx/model.onnx", "tokenizer.json", "config.json",
-                     "%.0f MB" % (sum(len(b) for b in CONTENTS.values()) / 1e6), str(model.cache_dir())):
+        for want in (
+            model.REPO,
+            model.REVISION,
+            "onnx/model.onnx",
+            "tokenizer.json",
+            "config.json",
+            "%.0f MB" % (sum(len(b) for b in CONTENTS.values()) / 1e6),
+            str(model.cache_dir()),
+        ):
             self.assertIn(want, text)
 
     def test_progress_every_5_percent_and_the_checksum_result_per_file(self):
@@ -166,7 +181,9 @@ class DownloadTest(ModelCase):
         self.download()
         self.assertEqual(self.server.requests[0], ("onnx/model.onnx", "bytes=300000-"))
         self.assertEqual(self.blob("onnx/model.onnx").read_bytes(), body)
-        self.assertEqual([int(re.search(r" (\d+)% · ", line).group(1)) for line in self.lines if "% · " in line][-1], 100)
+        self.assertEqual(
+            [int(re.search(r" (\d+)% · ", line).group(1)) for line in self.lines if "% · " in line][-1], 100
+        )
 
     def test_a_server_that_ignores_the_range_starts_the_file_over(self):
         self.server.ignore_range = True

@@ -1,4 +1,5 @@
 """Setup, history pass: the progress bar, the hint and the stop message (ticket 18), with the daemon replaced by a stub."""
+
 import io
 import os
 import re
@@ -16,7 +17,9 @@ harness.use_tantivy()
 from session_recall import indexer, setup  # noqa: E402
 
 BAR = r"[━]*╸[─]*"
-LINE = re.compile(r"^(%s) (\d+)%% · ([\d,]+)/([\d,]+) sessions · reached (\d{4}-\d\d-\d\d) · completes in about (.+)$" % BAR)
+LINE = re.compile(
+    r"^(%s) (\d+)%% · ([\d,]+)/([\d,]+) sessions · reached (\d{4}-\d\d-\d\d) · completes in about (.+)$" % BAR
+)
 DAY = 86400
 
 
@@ -108,9 +111,11 @@ class NonTerminalTest(ProgressCase):
         self.sessions(4900)
         self.run_pass()
         text = "\n".join(self.lines)
-        hint = ["Now the plugin indexes the previous 4,900 sessions, newest first.",
-                "Stop whenever the reach is good enough, because search would work on what is indexed so far. "
-                "Run /session-recall index later to index the rest."]
+        hint = [
+            "Now the plugin indexes the previous 4,900 sessions, newest first.",
+            "Stop whenever the reach is good enough, because search would work on what is indexed so far. "
+            "Run /session-recall index later to index the rest.",
+        ]
         self.assertEqual(self.lines[:2], hint)
         self.assertEqual(text.count("Now the plugin indexes"), 1)
         self.assertEqual(text.count("Stop whenever"), 1)
@@ -150,7 +155,7 @@ class StopTest(ProgressCase):
         self.assertIsNone(self.run_pass())
         message = self.lines[-1]
         self.assertIn("30 of 100 sessions indexed", message)
-        self.assertIn("reached 2023-10-16", message)  # 30 days before the newest session
+        self.assertIn("reached 2023-10-16", message)  # 29 days before the newest session
         self.assertIn("/session-recall setup", message)
         self.assertIn("/session-recall index", message)
         self.assertNotIn("Setup finished", "\n".join(self.lines))
@@ -170,13 +175,21 @@ class StatusTest(unittest.TestCase):
         status.step("Step 2/5: download embedding model")
         status.progress("━╸ 5% · 27/548 MB · completes in about 9m 1s")
         status.progress("━━╸ 10% · 55/548 MB · completes in about 8m 59s")
-        self.assertEqual(self.read(), ["Step 2/5: download embedding model", "", "2/5 ━━╸ 10% · 55/548 MB · completes in about 8m 59s"])
+        self.assertEqual(
+            self.read(),
+            ["Step 2/5: download embedding model", "", "2/5 ━━╸ 10% · 55/548 MB · completes in about 8m 59s"],
+        )
         status.step("Step 3/5: raise retention")
         status.step("Step 4/5: add hooks")
-        self.assertEqual(self.read(), ["Step 2/5: download embedding model", "", "Step 3/5: raise retention", "", "Step 4/5: add hooks"])
+        self.assertEqual(
+            self.read(),
+            ["Step 2/5: download embedding model", "", "Step 3/5: raise retention", "", "Step 4/5: add hooks"],
+        )
 
     def test_it_continues_the_lines_setup_sh_wrote(self):
-        self.path.write_text("Step 1/5: build Python venv\n\n1/5 ━╸ 5% · numpy package\n")  # a dependency bar line is dropped
+        self.path.write_text(
+            "Step 1/5: build Python venv\n\n1/5 ━╸ 5% · numpy package\n"
+        )  # a dependency bar line is dropped
         setup.Status(str(self.path)).step("Step 2/5: download embedding model")
         self.assertEqual(self.read(), ["Step 1/5: build Python venv", "", "Step 2/5: download embedding model"])
 
@@ -210,11 +223,14 @@ class StatusTest(unittest.TestCase):
 class InstructionsTest(unittest.TestCase):
     def test_the_skill_tells_the_agent_to_run_setup_in_the_background_and_watch_the_file_from_its_first_line(self):
         text = (harness.REPO / "skills" / "session-recall" / "SKILL.md").read_text()
-        step = text[text.index("For `setup`"):]
+        step = text[text.index("For `setup`") :]
         self.assertIn("in the background", step)
         self.assertIn("output going to a log file", step)
         self.assertIn("Monitor", step)
-        self.assertIn("""prev=; while :; do s=$(cksum < <file>); [ "$s" != "$prev" ] && echo "progress update"; prev=$s; sleep 10; done""", step)
+        self.assertIn(
+            """prev=; while :; do s=$(cksum < <file>); [ "$s" != "$prev" ] && echo "progress update"; prev=$s; sleep 10; done""",
+            step,
+        )
         self.assertIn("SESSION_RECALL_SETUP_STATUS", step)
         self.assertIn("read the log file", step)
         self.assertIn("unchanged", step)
@@ -226,18 +242,21 @@ class InstructionsTest(unittest.TestCase):
         self.assertIn("`progress update`", step)
 
     def test_the_replaced_lines_are_gone_from_the_code_and_the_tests(self):
-        for old in ("Keyword index: %d sessions" + ", newest first", "sessions done" + ", reached"):  # split, so this file stays clean
+        for old in (
+            "Keyword index: %d sessions" + ", newest first",
+            "sessions done" + ", reached",
+        ):  # split, so this file stays clean
             for folder in ("src", "tests"):
                 for path in (harness.REPO / folder).rglob("*.py"):
                     self.assertNotIn(old, path.read_text(), path)
 
     def test_the_finish_record_is_written_once_before_the_history_pass(self):
         import inspect
+
         body = inspect.getsource(setup._run)
         self.assertEqual(body.count("finish()"), 1)
         self.assertLess(body.index("finish()"), body.index("index_history("))
         self.assertLess(body.index("start_daemon("), body.index("finish()"))
-
 
     def test_the_monitor_command_emits_one_update_per_tick_and_only_when_the_file_changed(self):
         text = (harness.REPO / "skills" / "session-recall" / "SKILL.md").read_text()
@@ -245,8 +264,13 @@ class InstructionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "setup.log"
             log.write_text("one\n")
-            monitor = subprocess.Popen(command.replace("<file>", shlex.quote(str(log))).replace("sleep 10", "sleep 0.3"),
-                                       shell=True, stdout=subprocess.PIPE, text=True, start_new_session=True)
+            monitor = subprocess.Popen(
+                command.replace("<file>", shlex.quote(str(log))).replace("sleep 10", "sleep 0.3"),
+                shell=True,
+                stdout=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
             self.addCleanup(monitor.wait)
             self.addCleanup(monitor.stdout.close)
             self.addCleanup(os.killpg, monitor.pid, 9)

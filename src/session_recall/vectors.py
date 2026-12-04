@@ -1,5 +1,6 @@
 """Vector segments in the data folder: `vectors/chunks-NNN.npy` float32 rows next to `chunks-NNN.ids.npy`,
 int64 rows of (session index, node id, JSONL line, char_start); a node id is the JSONL line of its typed prompt."""
+
 import os
 import re
 
@@ -21,11 +22,15 @@ def exists(root):
 def _write(root, ids, rows):
     """Writes the next segment; the ids file goes in last, because a segment counts once its ids file exists."""
     import numpy
+
     folder = root / "vectors"
     folder.mkdir(parents=True, exist_ok=True)
     number = max((int(_SEGMENT.fullmatch(i.name).group(1)) for _, i in _segments(root)), default=-1) + 1
     swaps = []
-    for name, array in (("chunks-%03d.npy", rows.astype("float32", copy=False)), ("chunks-%03d.ids.npy", ids.astype("int64", copy=False))):
+    for name, array in (
+        ("chunks-%03d.npy", rows.astype("float32", copy=False)),
+        ("chunks-%03d.ids.npy", ids.astype("int64", copy=False)),
+    ):
         path = folder / (name % number)
         tmp = path.with_name(path.name + ".tmp")
         with open(str(tmp), "wb") as handle:
@@ -39,7 +44,7 @@ def append(root, ids, rows):
     """Adds `rows` (one vector per row of `ids`) as new segments of at most `segment_rows` rows; earlier segments stay as they are."""
     size = int(config.get("segment_rows"))
     for start in range(0, max(len(ids), 1), size):
-        _write(root, ids[start:start + size], rows[start:start + size])
+        _write(root, ids[start : start + size], rows[start : start + size])
 
 
 def _ids(root):
@@ -47,6 +52,7 @@ def _ids(root):
     if not segments:
         return []
     import numpy
+
     return [numpy.load(str(i), allow_pickle=False) for _, i in segments]
 
 
@@ -63,6 +69,7 @@ def _cosines(vectors_file, ids_file, query, session_idx=None):
     """(ids, cosine of each row with `query`) of one segment, through a read-only memory map in slices of `segment_rows`
     rows; with `session_idx`, only that session's rows. The map is released when this returns."""
     import numpy
+
     ids = numpy.load(str(ids_file), allow_pickle=False)
     rows = numpy.load(str(vectors_file), mmap_mode="r", allow_pickle=False)
     size = int(config.get("segment_rows"))
@@ -71,13 +78,16 @@ def _cosines(vectors_file, ids_file, query, session_idx=None):
         ids = ids[picked]
     cosine = numpy.empty(len(ids), "float32")
     for start in range(0, len(ids), size):
-        cosine[start:start + size] = (rows[start:start + size] if session_idx is None else rows[picked[start:start + size]]) @ query
+        cosine[start : start + size] = (
+            rows[start : start + size] if session_idx is None else rows[picked[start : start + size]]
+        ) @ query
     return ids, cosine
 
 
 def scores(root, query):
     """{session index: best chunk cosine} for a unit-length query vector."""
     import numpy
+
     query = numpy.asarray(query, dtype="float32")
     best = {}
     for vectors_file, ids_file in _segments(root):
@@ -94,6 +104,7 @@ def scores(root, query):
 def message_scores(root, query, session_idx):
     """{JSONL line: (best chunk cosine, char_start of that chunk)} of the session's messages that have vectors."""
     import numpy
+
     query = numpy.asarray(query, dtype="float32")
     best = {}
     for vectors_file, ids_file in _segments(root):
@@ -113,6 +124,7 @@ def compact(root, max_segments):
     which search and `lines_of` tolerate; the next repack drops none of them.
     """
     import numpy
+
     size = int(config.get("segment_rows"))
     small = []
     for vectors_file, ids_file in _segments(root):
@@ -125,11 +137,17 @@ def compact(root, max_segments):
     if len(small) > max_segments:
         rows, ids, filled = numpy.empty((size, 768), "float32"), numpy.empty((size, 4), "int64"), 0
         for vectors_file, ids_file in small:
-            more_rows, more_ids = numpy.load(str(vectors_file), allow_pickle=False), numpy.load(str(ids_file), allow_pickle=False)
+            more_rows, more_ids = (
+                numpy.load(str(vectors_file), allow_pickle=False),
+                numpy.load(str(ids_file), allow_pickle=False),
+            )
             start = 0
             while start < len(more_ids):
                 take = min(size - filled, len(more_ids) - start)
-                rows[filled:filled + take], ids[filled:filled + take] = more_rows[start:start + take], more_ids[start:start + take]
+                rows[filled : filled + take], ids[filled : filled + take] = (
+                    more_rows[start : start + take],
+                    more_ids[start : start + take],
+                )
                 filled, start = filled + take, start + take
                 if filled == size:
                     _write(root, ids, rows)
@@ -150,6 +168,7 @@ def prune(root, session_idxs):
     if not ids_files:
         return
     import numpy
+
     for ids_file in ids_files:
         ids = numpy.load(str(ids_file), allow_pickle=False)
         owner = ids[ids.dtype.names[0]] if ids.dtype.names else ids[:, 0]
@@ -159,6 +178,7 @@ def prune(root, session_idxs):
 def _keep_rows(ids_file, keep):
     """Rewrites a segment with only its rows where `keep` is true; both files swap in after both temp files exist."""
     import numpy
+
     if keep.all():
         return
     ids = numpy.load(str(ids_file), allow_pickle=False)
@@ -181,6 +201,7 @@ def hand_off(root, src_idx, dst_idx, nodes, move):
     if not _segments(root):
         return
     import numpy
+
     held, found, mine = set(), {}, []
     for vectors_file, ids_file in _segments(root):
         ids = numpy.load(str(ids_file), allow_pickle=False)
@@ -188,7 +209,9 @@ def hand_off(root, src_idx, dst_idx, nodes, move):
         chosen = (ids[:, 0] == src_idx) & numpy.isin(ids[:, 1], list(nodes))
         mine.append((ids_file, chosen))
         if chosen.any():
-            for row, (_, node, line, start) in zip(numpy.load(str(vectors_file), allow_pickle=False)[chosen], ids[chosen].tolist()):
+            for row, (_, node, line, start) in zip(
+                numpy.load(str(vectors_file), allow_pickle=False)[chosen], ids[chosen].tolist()
+            ):
                 if line in nodes[node][1]:
                     found.setdefault((dst_idx, nodes[node][0], nodes[node][1][line], start), row)
     fresh = [key for key in found if key not in held]

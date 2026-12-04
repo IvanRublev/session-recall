@@ -3,6 +3,7 @@
 One request is one JSON line. A reply is one JSON line, or for a search several: those with `more` true come first
 (`output` to print, `progress` to show), the last one answers.
 """
+
 import hashlib
 import json
 import os
@@ -23,8 +24,10 @@ START_WAIT = 15
 
 def version():
     """The plugin version; `SESSION_RECALL_TEST_VERSION` lets a test run a daemon of another version."""
-    return os.environ.get("SESSION_RECALL_TEST_VERSION") or json.loads(
-        (SRC.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    return (
+        os.environ.get("SESSION_RECALL_TEST_VERSION")
+        or json.loads((SRC.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    )
 
 
 def use_tcp():
@@ -115,12 +118,17 @@ def _running_version():
 
 def _spawn():
     data_dir().mkdir(parents=True, exist_ok=True)
-    flags = ({"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32"
-             else {"start_new_session": True})
+    flags = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}
     with open(str(data_dir() / "plugin.log"), "ab") as log:
         # argv carries the data folder, so `ps` tells the daemons of different data folders apart
-        subprocess.Popen([sys.executable, "-E", "-s", "-m", "session_recall.daemon", str(data_dir())],
-                         cwd=str(SRC), stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
+        subprocess.Popen(
+            [sys.executable, "-E", "-s", "-m", "session_recall.daemon", str(data_dir())],
+            cwd=str(SRC),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            **flags,
+        )
 
 
 def ensure(wait):

@@ -1,4 +1,5 @@
 """Progress output shared by setup and the dependency install (design section 8, Setup)."""
+
 import os
 import re
 from pathlib import Path
@@ -35,7 +36,9 @@ class Status:
         self.path, self.lines, self.bar, self.prefix = path, [], None, ""
         try:
             if path:  # the step lines an earlier writer left, without its progress line
-                self.lines = [ln for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln and not BAR.match(ln)]
+                self.lines = [
+                    ln for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln and not BAR.match(ln)
+                ]
         except OSError:
             pass
         for line in self.lines:

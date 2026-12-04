@@ -1,4 +1,5 @@
 """The embedding model: pinned files downloaded with HTTP range requests into a Hugging Face cache layout (design section 8, Setup)."""
+
 import hashlib
 import http.client
 import json
@@ -16,16 +17,27 @@ REPO = "nomic-ai/nomic-embed-text-v1.5"
 REVISION = "e9b6763023c676ca8431644204f50c2b100d9aab"
 HOST = "https://huggingface.co"
 FILES = [
-    {"path": "onnx/model.onnx", "size": 547310275,
-     "sha256": "147d5aa88c2101237358e17796cf3a227cead1ec304ec34b465bb08e9d952965"},
-    {"path": "tokenizer.json", "size": 711396,
-     "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"},
-    {"path": "tokenizer_config.json", "size": 1191,
-     "sha256": "d7e0000bcc80134debd2222220427e6bf5fa20a669f40a0d0d1409cc18e0a9bc"},
-    {"path": "special_tokens_map.json", "size": 695,
-     "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a"},
-    {"path": "config.json", "size": 2538,
-     "sha256": "9ab00bd92cee80a569f708140b7b6c1661a65891ff3765b1519e181ba2f2c92b"},
+    {
+        "path": "onnx/model.onnx",
+        "size": 547310275,
+        "sha256": "147d5aa88c2101237358e17796cf3a227cead1ec304ec34b465bb08e9d952965",
+    },
+    {
+        "path": "tokenizer.json",
+        "size": 711396,
+        "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+    },
+    {
+        "path": "tokenizer_config.json",
+        "size": 1191,
+        "sha256": "d7e0000bcc80134debd2222220427e6bf5fa20a669f40a0d0d1409cc18e0a9bc",
+    },
+    {
+        "path": "special_tokens_map.json",
+        "size": 695,
+        "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+    },
+    {"path": "config.json", "size": 2538, "sha256": "9ab00bd92cee80a569f708140b7b6c1661a65891ff3765b1519e181ba2f2c92b"},
 ]
 CHUNK = 1 << 16
 ATTEMPTS = 6
@@ -99,8 +111,16 @@ class _Progress:
         remaining = (self.total - self.done) / speed if speed else 0
         while self.shown < step:
             self.shown += 1
-            self.out("%s %d%% · %d/%d MB · completes in about %s"
-                     % (bar(self.shown / 20), self.shown * 5, round(self.done / 1e6), round(self.total / 1e6), left(remaining)))
+            self.out(
+                "%s %d%% · %d/%d MB · completes in about %s"
+                % (
+                    bar(self.shown / 20),
+                    self.shown * 5,
+                    round(self.done / 1e6),
+                    round(self.total / 1e6),
+                    left(remaining),
+                )
+            )
 
 
 def _fetch(url, partial, size, progress):
@@ -136,13 +156,15 @@ def _download_one(base_url, entry, blobs, progress):
                 break
         except (OSError, http.client.HTTPException) as e:  # a cut connection: the next attempt resumes
             last = e
-            time.sleep(min(2 ** attempt, 10) * float(os.environ.get("SESSION_RECALL_RETRY_PAUSE", "0.5")))
+            time.sleep(min(2**attempt, 10) * float(os.environ.get("SESSION_RECALL_RETRY_PAUSE", "0.5")))
     else:
         raise ModelError("download of %s failed after %d attempts: %s" % (entry["path"], ATTEMPTS, last))
     found = _sha256(partial)
     if found != entry["sha256"]:
         partial.unlink()
-        raise ModelError("sha256 of %s is %s, expected %s; the file was rejected" % (entry["path"], found, entry["sha256"]))
+        raise ModelError(
+            "sha256 of %s is %s, expected %s; the file was rejected" % (entry["path"], found, entry["sha256"])
+        )
     os.replace(str(partial), str(blobs / entry["sha256"]))
 
 
@@ -179,6 +201,7 @@ class _Hashed:
 
     def embed(self, texts):
         import numpy
+
         for text in texts:
             seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:4], "big")
             yield numpy.random.RandomState(seed).standard_normal(768).astype("float32")
@@ -189,5 +212,7 @@ def load(threads=None):
     if os.environ.get("SESSION_RECALL_TEST_FAKE_EMBED") == "1":
         return _Hashed()
     from fastembed import TextEmbedding
-    return TextEmbedding(model_name=REPO, cache_dir=str(cache_dir()), local_files_only=True,
-                         **({"threads": threads} if threads else {}))
+
+    return TextEmbedding(
+        model_name=REPO, cache_dir=str(cache_dir()), local_files_only=True, **({"threads": threads} if threads else {})
+    )

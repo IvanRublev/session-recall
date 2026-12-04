@@ -1,4 +1,5 @@
 """The capped background embedder: prefixes, the duty cycle and the child process (ticket 06)."""
+
 import base64
 import json
 import os
@@ -74,12 +75,19 @@ class EmbedTest(unittest.TestCase):
         self.assertEqual((documents.dtype, documents.shape), (numpy.float32, (1, 768)))
         self.assertAlmostEqual(float(numpy.linalg.norm(documents[0])), 1.0, places=5)
         self.assertTrue(numpy.allclose(documents[0], self.raw("search_document: alpha beta"), atol=1e-5))
-        self.assertTrue(numpy.allclose(embedder.query(self.model, "alpha beta"), self.raw("search_query: alpha beta"), atol=1e-5))
+        self.assertTrue(
+            numpy.allclose(embedder.query(self.model, "alpha beta"), self.raw("search_query: alpha beta"), atol=1e-5)
+        )
         self.assertFalse(numpy.allclose(documents[0], self.raw("alpha beta"), atol=1e-3))
 
     def test_the_child_answers_job_lines_and_exits_when_its_input_ends(self):
-        child = subprocess.Popen([sys.executable, "-m", "session_recall.embedder"], cwd=SRC,
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=dict(os.environ, PYTHONPATH=str(harness._fastembed_dir())))
+        child = subprocess.Popen(
+            [sys.executable, "-m", "session_recall.embedder"],
+            cwd=SRC,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            env=dict(os.environ, PYTHONPATH=str(harness._fastembed_dir())),
+        )
         self.addCleanup(child.kill)
         child.stdin.write((json.dumps({"texts": ["alpha beta", "gamma"]}) + "\n").encode())
         child.stdin.flush()

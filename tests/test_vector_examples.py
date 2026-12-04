@@ -1,4 +1,5 @@
 """The committed vectors of the 15 example sessions in tests/fixtures/examples/vectors/ (ticket 06)."""
+
 import json
 import shutil
 import tempfile
@@ -30,13 +31,16 @@ class CommittedVectorsTest(unittest.TestCase):
 
     def restore_env(self):
         import os
+
         for key in ("SESSION_RECALL_DATA", "CLAUDE_CONFIG_DIR", "SESSION_RECALL_TEST_NO_BIRTHTIME"):
             os.environ.pop(key, None)
 
     def test_the_files_are_in_the_plugin_storage_format_and_their_session_map_names_the_examples(self):
         rows, ids = committed()
         sessions = json.loads((COMMITTED / "sessions.json").read_text())
-        self.assertEqual((rows.dtype, rows.shape[1], len(rows), ids.shape), (numpy.float32, 768, len(ids), (len(rows), 4)))
+        self.assertEqual(
+            (rows.dtype, rows.shape[1], len(rows), ids.shape), (numpy.float32, 768, len(ids), (len(rows), 4))
+        )
         self.assertEqual(sorted(sessions.values()), sorted(self.sids))
         self.assertTrue(set(ids[:, 0].tolist()) <= {int(i) for i in sessions})
 
@@ -53,6 +57,7 @@ class CommittedVectorsTest(unittest.TestCase):
     def test_indexing_a_session_whose_committed_rows_were_copied_in_sets_its_vectors_flag(self):
         from session_recall import indexer
         from session_recall.paths import data_dir
+
         shutil.copytree(str(COMMITTED), str(data_dir() / "vectors"), ignore=shutil.ignore_patterns("sessions.json"))
         shutil.copy(str(COMMITTED / "sessions.json"), str(data_dir() / "sessions.json"))
         indexer.index_session(SMALL, force=True)

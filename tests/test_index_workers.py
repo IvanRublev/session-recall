@@ -1,4 +1,5 @@
 """Ticket 20: index workers, the full-speed and capped modes and the index flags."""
+
 import hashlib
 import json
 import os
@@ -46,8 +47,11 @@ class Case(unittest.TestCase):
         return len(list(self.projects.glob("*.jsonl")))
 
     def snapshot(self, data):
-        return {str(p.relative_to(data)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(data.rglob("*"))
-                if p.is_file() and "keyword" not in p.parts and p.name != "usage.jsonl"}  # the ledger holds times
+        return {
+            str(p.relative_to(data)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(data.rglob("*"))
+            if p.is_file() and "keyword" not in p.parts and p.name != "usage.jsonl"
+        }  # the ledger holds times
 
 
 class WorkerCountTest(unittest.TestCase):
@@ -86,8 +90,11 @@ class OrderTest(Case):
 
 class SpawnTest(unittest.TestCase):
     def run_spawn(self, platform, low):
-        with mock.patch.object(sys, "platform", platform), mock.patch("shutil.which", return_value="/bin/x"), \
-                mock.patch("subprocess.Popen") as popen:
+        with (
+            mock.patch.object(sys, "platform", platform),
+            mock.patch("shutil.which", return_value="/bin/x"),
+            mock.patch("subprocess.Popen") as popen,
+        ):
             embedder.spawn("session_recall.workers", low)
         return popen.call_args
 
@@ -128,8 +135,10 @@ class ModeTest(Case):
     def ranked(self, query):
         """The hits with scores rounded and ties in a fixed order: a tie breaks by position in the segments, which differ
         when a pass commits in groups."""
-        return sorted(((sid, line, round(score, 5)) for sid, line, score in keyword.search(query)),
-                      key=lambda hit: (-hit[2], hit[0], hit[1]))
+        return sorted(
+            ((sid, line, round(score, 5)) for sid, line, score in keyword.search(query)),
+            key=lambda hit: (-hit[2], hit[0], hit[1]),
+        )
 
     def test_full_speed_starts_the_worker_count_and_capped_one_low_priority_worker(self):
         count = self.corpus()
@@ -156,8 +165,10 @@ class ModeTest(Case):
         made = []
         real = workers.Pool
         with mock.patch.object(workers, "Pool", lambda *a, **k: made.append(real(*a, **k)) or made[-1]):
+
             def gone(part):
                 raise ConnectionError
+
             with self.assertRaises(ConnectionError):
                 self.run_range(True, gone)
         self.assertTrue(all(child.poll() is not None for pool in made for child in pool.children))
@@ -197,8 +208,15 @@ class CountingWriter:
 class GroupTest(Case):
     def sessions(self, n):
         for i in range(n):
-            (self.projects / ("s%02d.jsonl" % i)).write_text("".join(json.dumps(r) + "\n" for r in [
-                user("a%d" % i, "first prompt %d" % i, at(0)), user("b%d" % i, "second prompt %d" % i, at(1))]))
+            (self.projects / ("s%02d.jsonl" % i)).write_text(
+                "".join(
+                    json.dumps(r) + "\n"
+                    for r in [
+                        user("a%d" % i, "first prompt %d" % i, at(0)),
+                        user("b%d" % i, "second prompt %d" % i, at(1)),
+                    ]
+                )
+            )
 
     def commits_of(self, ready):
         commits = []
@@ -208,7 +226,10 @@ class GroupTest(Case):
             index = real()
             return mock.Mock(writer=lambda *a, **k: CountingWriter(index.writer(*a, **k), commits))
 
-        with mock.patch.object(keyword, "_index", counted), mock.patch.object(workers.Pool, "ready", return_value=ready):
+        with (
+            mock.patch.object(keyword, "_index", counted),
+            mock.patch.object(workers.Pool, "ready", return_value=ready),
+        ):
             daemon.Daemon().index_range(None, True, None)
         return len(commits)
 
@@ -226,6 +247,7 @@ class GroupTest(Case):
 
     def test_a_fork_indexed_in_the_same_group_as_its_original_gives_the_serial_result(self):
         shared = [user("p1", "shared one", at(1)), user("p2", "shared two", at(2))]
+
         def write(sid, records):
             (self.projects / (sid + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in records))
 
@@ -240,18 +262,27 @@ class GroupTest(Case):
                 indexer.index_session(sid)
             if grouped:
                 indexer.index_group([(sid, indexer.prepare(sid)) for sid in ("bbb", "aaa")])
-            trees[name] = {sid: [n["node_id"] for n in json.loads(
-                (self.root / name / "sessions" / sid / "tree.json").read_text())["structure"]] for sid in ("aaa", "bbb")}
+            trees[name] = {
+                sid: [
+                    n["node_id"]
+                    for n in json.loads((self.root / name / "sessions" / sid / "tree.json").read_text())["structure"]
+                ]
+                for sid in ("aaa", "bbb")
+            }
         self.assertEqual(trees["grouped"], trees["serial"])
         self.assertNotEqual(trees["serial"]["aaa"] + trees["serial"]["bbb"], [])
 
     def test_a_kill_after_the_group_keyword_commit_then_a_rerun_leaves_one_document_per_message(self):
         self.sessions(3)
-        code = ("from session_recall import daemon, workers; workers.Pool.ready = lambda self: True; "
-                "daemon.Daemon().index_range(None, True, None)")
+        code = (
+            "from session_recall import daemon, workers; workers.Pool.ready = lambda self: True; "
+            "daemon.Daemon().index_range(None, True, None)"
+        )
         paths = [str(harness.REPO / "src"), str(harness._tantivy_dir()), str(harness._fastembed_dir())]
-        killed = subprocess.run([sys.executable, "-c", code], env=dict(
-            os.environ, PYTHONPATH=os.pathsep.join(paths), SESSION_RECALL_TEST_CRASH="before-meta"))
+        killed = subprocess.run(
+            [sys.executable, "-c", code],
+            env=dict(os.environ, PYTHONPATH=os.pathsep.join(paths), SESSION_RECALL_TEST_CRASH="before-meta"),
+        )
         self.assertEqual(killed.returncode, 9)
         data = self.root / "a"
         self.assertEqual(list(data.glob("sessions/*/meta.json")), [])
@@ -318,22 +349,33 @@ class FlagTest(unittest.TestCase):
             sent.append((op, args))
             yield {"output": "ok", "code": 0}
 
-        with mock.patch.object(cli.ipc, "ensure", return_value=True), mock.patch.object(cli.ipc, "stream", stream), \
-                mock.patch("builtins.print"):
+        with (
+            mock.patch.object(cli.ipc, "ensure", return_value=True),
+            mock.patch.object(cli.ipc, "stream", stream),
+            mock.patch("builtins.print"),
+        ):
             code = cli.main(list(argv))
         return code, sent
 
     def test_flags_set_the_mode_and_capped_is_the_default(self):
         self.assertEqual(self.run_cli("index")[1], [("index", {"target": None, "mode": "capped", "progress": True})])
-        self.assertEqual(self.run_cli("index", "--full", "30d")[1], [("index", {"target": "30d", "mode": "full", "progress": True})])
-        self.assertEqual(self.run_cli("index", "2026-11", "--capped")[1],
-                         [("index", {"target": "2026-11", "mode": "capped", "progress": True})])
-        self.assertEqual(self.run_cli("index", "abc-123")[1], [("index", {"target": "abc-123", "mode": "capped", "progress": True})])
+        self.assertEqual(
+            self.run_cli("index", "--full", "30d")[1], [("index", {"target": "30d", "mode": "full", "progress": True})]
+        )
+        self.assertEqual(
+            self.run_cli("index", "2026-11", "--capped")[1],
+            [("index", {"target": "2026-11", "mode": "capped", "progress": True})],
+        )
+        self.assertEqual(
+            self.run_cli("index", "abc-123")[1], [("index", {"target": "abc-123", "mode": "capped", "progress": True})]
+        )
 
     def test_progress_parts_print_a_line_and_fill_the_status_file(self):
-        parts = [{"done": 1, "total": 4, "mtime": 1.7e9, "sid": "a", "status": "indexed", "error": None, "more": True},
-                 {"done": 4, "total": 4, "mtime": 1.6e9, "sid": "b", "status": "unchanged", "error": None, "more": True},
-                 {"output": "indexed 1, unchanged 3, skipped 0", "code": 0}]
+        parts = [
+            {"done": 1, "total": 4, "mtime": 1.7e9, "sid": "a", "status": "indexed", "error": None, "more": True},
+            {"done": 4, "total": 4, "mtime": 1.6e9, "sid": "b", "status": "unchanged", "error": None, "more": True},
+            {"output": "indexed 1, unchanged 3, skipped 0", "code": 0},
+        ]
         status = Path(tempfile.mkdtemp(prefix="session-recall-status-")) / "index.status"
         self.addCleanup(shutil.rmtree, str(status.parent), ignore_errors=True)
         printed, midway = [], []
@@ -343,9 +385,13 @@ class FlagTest(unittest.TestCase):
                 if "output" in part:
                     midway.append(status.read_text())
                 yield part
-        with mock.patch.object(cli.ipc, "ensure", return_value=True), mock.patch.object(cli.ipc, "stream", stream), \
-                mock.patch.dict(os.environ, {"SESSION_RECALL_INDEX_STATUS": str(status)}), \
-                mock.patch("builtins.print", lambda *a, **k: printed.append(a[0] if a else "")):
+
+        with (
+            mock.patch.object(cli.ipc, "ensure", return_value=True),
+            mock.patch.object(cli.ipc, "stream", stream),
+            mock.patch.dict(os.environ, {"SESSION_RECALL_INDEX_STATUS": str(status)}),
+            mock.patch("builtins.print", lambda *a, **k: printed.append(a[0] if a else "")),
+        ):
             self.assertEqual(cli.main(["index", "--full"]), 0)
         self.assertEqual([p for p in printed if "sessions ·" in p].__len__(), 2)
         self.assertIn("4/4 sessions", midway[0])
@@ -361,8 +407,17 @@ class FlagTest(unittest.TestCase):
 class SkillTest(unittest.TestCase):
     def test_the_skill_asks_the_load_then_whether_to_monitor(self):
         text = (harness.REPO / "skills" / "session-recall" / "SKILL.md").read_text()
-        step = text[text.index("For `index` with"):]
-        for want in ("`30% load`", "`100% load`", "--capped", "--full", "SESSION_RECALL_INDEX_STATUS", "Monitor", "run_in_background", "session id"):
+        step = text[text.index("For `index` with") :]
+        for want in (
+            "`30% load`",
+            "`100% load`",
+            "--capped",
+            "--full",
+            "SESSION_RECALL_INDEX_STATUS",
+            "Monitor",
+            "run_in_background",
+            "session id",
+        ):
             self.assertIn(want, step)
         for gone in ("--measure", "`1x`", "speed"):
             self.assertNotIn(gone, step)

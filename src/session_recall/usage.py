@@ -1,4 +1,5 @@
 """The usage ledger `usage.jsonl` (written by the daemon) and the `stats` report that reads it (design section 8.1)."""
+
 import calendar
 import json
 import re
@@ -32,9 +33,14 @@ def call(info, answer, failed, retry):
     answer = answer if isinstance(answer, dict) else {}
     used = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
     cost = answer.get("total_cost_usd")
-    _append(type="haiku", failed=failed, retry=retry, **info,
-            **{k: used[k] if isinstance(used.get(k), (int, float)) else 0 for k in TOKENS},
-            total_cost_usd=cost if isinstance(cost, (int, float)) else 0)
+    _append(
+        type="haiku",
+        failed=failed,
+        retry=retry,
+        **info,
+        **{k: used[k] if isinstance(used.get(k), (int, float)) else 0 for k in TOKENS},
+        total_cost_usd=cost if isinstance(cost, (int, float)) else 0,
+    )
 
 
 def index(sid, status, messages):
@@ -54,6 +60,7 @@ def estimate_tokens(text):
     """
     try:
         from . import chunker
+
         return len(chunker._offsets(text))
     except Exception:
         return len(text) // 4
@@ -62,10 +69,18 @@ def estimate_tokens(text):
 def recall(mode, delivery, text):
     """A recall record for a result the agent received; nothing when `text` holds no pointer."""
     from . import pointers
+
     sessions = pointers.sessions_in(text)
     if sessions:
-        _append(type="recall", mode=mode, delivery=delivery, sessions=sorted(set(sessions)), items=len(sessions),
-                characters=len(text), tokens=estimate_tokens(text))
+        _append(
+            type="recall",
+            mode=mode,
+            delivery=delivery,
+            sessions=sorted(set(sessions)),
+            items=len(sessions),
+            characters=len(text),
+            tokens=estimate_tokens(text),
+        )
 
 
 SETTLE = 2  # seconds a claimed file is left alone: the hook that claimed it reads it right after the rename
@@ -80,7 +95,10 @@ def log_delivered():
         return
     for path in files:
         found = re.fullmatch(r"(.+)-(\d+)\.\d+(?:\.(\w+))?\.json", path.name)
-        if not found or time.time_ns() - int(found.group(2)) < (STOP_SETTLE if found.group(3) == "stop" else SETTLE) * 1e9:
+        if (
+            not found
+            or time.time_ns() - int(found.group(2)) < (STOP_SETTLE if found.group(3) == "stop" else SETTLE) * 1e9
+        ):
             continue
         try:
             text = json.loads(path.read_text(encoding="utf-8"))["text"]
@@ -122,8 +140,11 @@ def _bounds(period):
     now = datetime.now()
     year, month = (int(period[:4]), int(period[5:])) if period else (now.year, now.month)
     last = calendar.monthrange(year, month)[1]
-    return ("%s %d (1–%d %s)" % (calendar.month_name[month], year, last, calendar.month_abbr[month]),
-            datetime(year, month, 1).timestamp(), datetime(year + month // 12, month % 12 + 1, 1).timestamp())
+    return (
+        "%s %d (1–%d %s)" % (calendar.month_name[month], year, last, calendar.month_abbr[month]),
+        datetime(year, month, 1).timestamp(),
+        datetime(year + month // 12, month % 12 + 1, 1).timestamp(),
+    )
 
 
 def _haiku(calls):
@@ -147,19 +168,29 @@ def report(period=None):
     indexing = [r for r in calls if r.get("purpose") == "index"]
     recall_line, recall_price = _haiku([r for r in calls if r.get("purpose") == "recall"])
     index_line, index_price = _haiku(indexing)
-    return "\n".join([
-        "session-recall stats · " + title,
-        "",
-        "Recall",
-        "  items recalled  %d from %d sessions (~%s tokens)" % (
-            sum(r.get("items", 0) for r in recalls), len({s for r in recalls for s in r.get("sessions", [])}),
-            short(sum(r.get("tokens", 0) for r in recalls))),
-        "  Haiku           " + recall_line,
-        "",
-        "Indexing",
-        "  sessions        %d (%s messages)" % (len(messages), short(sum(messages.values()))),
-        "  Haiku           " + index_line,
-        "  failed/retried  %d / %d" % (sum(bool(r.get("failed")) for r in indexing), sum(bool(r.get("retry")) for r in indexing)),
-        "",
-        "Total Haiku $%.2f at API prices; on a subscription it counts against your plan quota." % (recall_price + index_price),
-    ]) + "\n"
+    return (
+        "\n".join(
+            [
+                "session-recall stats · " + title,
+                "",
+                "Recall",
+                "  items recalled  %d from %d sessions (~%s tokens)"
+                % (
+                    sum(r.get("items", 0) for r in recalls),
+                    len({s for r in recalls for s in r.get("sessions", [])}),
+                    short(sum(r.get("tokens", 0) for r in recalls)),
+                ),
+                "  Haiku           " + recall_line,
+                "",
+                "Indexing",
+                "  sessions        %d (%s messages)" % (len(messages), short(sum(messages.values()))),
+                "  Haiku           " + index_line,
+                "  failed/retried  %d / %d"
+                % (sum(bool(r.get("failed")) for r in indexing), sum(bool(r.get("retry")) for r in indexing)),
+                "",
+                "Total Haiku $%.2f at API prices; on a subscription it counts against your plan quota."
+                % (recall_price + index_price),
+            ]
+        )
+        + "\n"
+    )

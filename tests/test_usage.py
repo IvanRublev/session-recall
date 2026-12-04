@@ -1,4 +1,5 @@
 """The usage ledger and `/session-recall stats` (ticket 14)."""
+
 import json
 import time
 import unittest
@@ -17,7 +18,12 @@ harness.use_tantivy()
 
 from session_recall import usage  # noqa: E402
 
-USAGE = {"input_tokens": 1000, "output_tokens": 200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 40000}
+USAGE = {
+    "input_tokens": 1000,
+    "output_tokens": 200,
+    "cache_creation_input_tokens": 3000,
+    "cache_read_input_tokens": 40000,
+}
 
 
 def ledger(env, kind=None):
@@ -32,9 +38,18 @@ class IndexLedgerTest(SummaryCase):
         self.two_prompts()
         wait_for(lambda: self.summarized())
         [call] = ledger(self.env, "haiku")
-        self.assertEqual({k: call[k] for k in ("purpose", "task", "mode", "sessions", "failed", "retry", "total_cost_usd")},
-                         {"purpose": "index", "task": "summary", "mode": None, "sessions": ["s1"], "failed": False,
-                          "retry": False, "total_cost_usd": 0.0123})
+        self.assertEqual(
+            {k: call[k] for k in ("purpose", "task", "mode", "sessions", "failed", "retry", "total_cost_usd")},
+            {
+                "purpose": "index",
+                "task": "summary",
+                "mode": None,
+                "sessions": ["s1"],
+                "failed": False,
+                "retry": False,
+                "total_cost_usd": 0.0123,
+            },
+        )
         self.assertEqual({k: call[k] for k in USAGE}, USAGE)
         self.assertAlmostEqual(call["time"], time.time(), delta=60)
         statuses = [(r["session"], r["status"], r["messages"]) for r in ledger(self.env, "index")]
@@ -46,7 +61,9 @@ class IndexLedgerTest(SummaryCase):
         self.two_prompts()
         wait_for(lambda: self.summarized())
         calls = ledger(self.env, "haiku")
-        self.assertEqual([(c["failed"], c["retry"], c["total_cost_usd"]) for c in calls], [(True, False, 0.5), (False, False, 0.01)])
+        self.assertEqual(
+            [(c["failed"], c["retry"], c["total_cost_usd"]) for c in calls], [(True, False, 0.5), (False, False, 0.01)]
+        )
         self.assertEqual(calls[0]["input_tokens"], 1000)
 
     def test_a_timed_out_call_is_recorded_failed_and_its_retry_is_marked(self):
@@ -66,14 +83,18 @@ class RecallLedgerTest(DeliveryCase):
         wait_for(lambda: self.pending().exists())
         self.settle()
         [call] = ledger(self.env, "haiku")
-        self.assertEqual((call["purpose"], call["task"], call["mode"], call["sessions"], call["failed"]),
-                         ("recall", "search", "interactive", ["old1"], False))
+        self.assertEqual(
+            (call["purpose"], call["task"], call["mode"], call["sessions"], call["failed"]),
+            ("recall", "search", "interactive", ["old1"], False),
+        )
         self.assertEqual(ledger(self.env, "recall"), [])  # not yet received by the agent
         text = self.result()["text"]
         self.pre()
         [recall] = wait_for(lambda: ledger(self.env, "recall"))
-        self.assertEqual((recall["mode"], recall["delivery"], recall["sessions"], recall["items"], recall["characters"]),
-                         ("interactive", "tool", ["old1"], 1, len(text)))
+        self.assertEqual(
+            (recall["mode"], recall["delivery"], recall["sessions"], recall["items"], recall["characters"]),
+            ("interactive", "tool", ["old1"], 1, len(text)),
+        )
         self.assertGreater(recall["tokens"], 0)
         wait_for(lambda: self.delivered() == [])
         time.sleep(1)
@@ -82,7 +103,7 @@ class RecallLedgerTest(DeliveryCase):
     def test_a_stop_delivery_file_stays_until_claude_has_had_time_to_read_it(self):
         folder = self.env.data / "delivered"
         folder.mkdir(parents=True, exist_ok=True)
-        old = time.time_ns() - 10 * 10 ** 9
+        old = time.time_ns() - 10 * 10**9
         files = {kind: folder / ("cur-%d.1.%s.json" % (old, kind)) for kind in ("tool", "stop")}
         for path in files.values():
             path.write_text(json.dumps({"text": "body"}))
@@ -93,7 +114,9 @@ class RecallLedgerTest(DeliveryCase):
     def test_a_result_dropped_as_stale_is_not_counted(self):
         self.start(**FAKE)
         self.put()
-        out = self.run_py("from session_recall import ipc; ipc.call('recall', sid='cur', prompt=%r, prompt_id='p9')" % ASK, **FAKE)
+        out = self.run_py(
+            "from session_recall import ipc; ipc.call('recall', sid='cur', prompt=%r, prompt_id='p9')" % ASK, **FAKE
+        )
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertFalse(self.pending().exists())  # the next typed prompt's search dropped it undelivered
         time.sleep(3)
@@ -109,8 +132,10 @@ class RecallLedgerTest(DeliveryCase):
         self.prompt(ASK + " second")
         wait_for(lambda: self.pending().exists())
         self.settle()
-        killed, done = sorted(wait_for(lambda: len(ledger(self.env, "haiku")) == 2 and ledger(self.env, "haiku")),
-                              key=lambda call: not call["failed"])
+        killed, done = sorted(
+            wait_for(lambda: len(ledger(self.env, "haiku")) == 2 and ledger(self.env, "haiku")),
+            key=lambda call: not call["failed"],
+        )
         self.assertEqual((killed["failed"], killed["input_tokens"], killed["output_tokens"]), (True, 1000, 200))
         self.assertFalse(done["failed"])
 
@@ -123,7 +148,10 @@ class RecallLedgerTest(DeliveryCase):
         [call] = ledger(self.env, "haiku")
         self.assertEqual((call["mode"], call["sessions"]), ("explicit", ["old1"]))
         [recall] = ledger(self.env, "recall")
-        self.assertEqual((recall["mode"], recall["delivery"], recall["sessions"], recall["items"]), ("explicit", "explicit", ["old1"], 1))
+        self.assertEqual(
+            (recall["mode"], recall["delivery"], recall["sessions"], recall["items"]),
+            ("explicit", "explicit", ["old1"], 1),
+        )
 
 
 class VectorLedgerTest(VectorCase):
@@ -137,32 +165,144 @@ class VectorLedgerTest(VectorCase):
 
 
 LEDGER = [
-    {"type": "haiku", "time": datetime(2026, 12, 3, 12).timestamp(), "purpose": "recall", "task": "search", "mode": "explicit",
-     "sessions": ["a"], "input_tokens": 100, "cache_creation_input_tokens": 200, "cache_read_input_tokens": 700,
-     "output_tokens": 300, "total_cost_usd": 0.25, "failed": False, "retry": False},
-    {"type": "haiku", "time": datetime(2026, 12, 4, 12).timestamp(), "purpose": "recall", "task": "search", "mode": "interactive",
-     "sessions": ["a"], "input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5400,
-     "output_tokens": 6400, "total_cost_usd": 0.17, "failed": False, "retry": False},
-    {"type": "recall", "time": datetime(2026, 12, 4, 12).timestamp(), "mode": "interactive", "delivery": "tool",
-     "sessions": ["a", "b"], "items": 3, "characters": 4000, "tokens": 1000},
-    {"type": "recall", "time": datetime(2026, 12, 5, 12).timestamp(), "mode": "explicit", "delivery": "explicit",
-     "sessions": ["b", "c"], "items": 2, "characters": 8000, "tokens": 2500},
-    {"type": "haiku", "time": datetime(2026, 12, 6, 12).timestamp(), "purpose": "index", "task": "summary", "mode": None,
-     "sessions": ["a"], "input_tokens": 1000000, "cache_creation_input_tokens": 1000000, "cache_read_input_tokens": 1000000,
-     "output_tokens": 1500, "total_cost_usd": 3.0, "failed": False, "retry": False},
-    {"type": "haiku", "time": datetime(2026, 12, 6, 13).timestamp(), "purpose": "index", "task": "summary", "mode": None,
-     "sessions": ["a"], "input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-     "output_tokens": 0, "total_cost_usd": 0.5, "failed": True, "retry": False},
-    {"type": "haiku", "time": datetime(2026, 12, 6, 14).timestamp(), "purpose": "index", "task": "summary", "mode": None,
-     "sessions": ["a"], "input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-     "output_tokens": 5, "total_cost_usd": 0.25, "failed": False, "retry": True},
-    {"type": "index", "time": datetime(2026, 12, 6, 11).timestamp(), "session": "a", "status": "keywords", "messages": 10},
-    {"type": "index", "time": datetime(2026, 12, 6, 12).timestamp(), "session": "a", "status": "summarized", "messages": 12},
-    {"type": "index", "time": datetime(2026, 12, 6, 12).timestamp(), "session": "b", "status": "keywords", "messages": 1000},
-    {"type": "haiku", "time": datetime(2026, 11, 20, 12).timestamp(), "purpose": "index", "task": "summary", "mode": None,
-     "sessions": ["z"], "input_tokens": 50, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-     "output_tokens": 50, "total_cost_usd": 1.0, "failed": False, "retry": False},
-    {"type": "index", "time": datetime(2026, 11, 20, 12).timestamp(), "session": "z", "status": "keywords", "messages": 7},
+    {
+        "type": "haiku",
+        "time": datetime(2026, 12, 3, 12).timestamp(),
+        "purpose": "recall",
+        "task": "search",
+        "mode": "explicit",
+        "sessions": ["a"],
+        "input_tokens": 100,
+        "cache_creation_input_tokens": 200,
+        "cache_read_input_tokens": 700,
+        "output_tokens": 300,
+        "total_cost_usd": 0.25,
+        "failed": False,
+        "retry": False,
+    },
+    {
+        "type": "haiku",
+        "time": datetime(2026, 12, 4, 12).timestamp(),
+        "purpose": "recall",
+        "task": "search",
+        "mode": "interactive",
+        "sessions": ["a"],
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 5400,
+        "output_tokens": 6400,
+        "total_cost_usd": 0.17,
+        "failed": False,
+        "retry": False,
+    },
+    {
+        "type": "recall",
+        "time": datetime(2026, 12, 4, 12).timestamp(),
+        "mode": "interactive",
+        "delivery": "tool",
+        "sessions": ["a", "b"],
+        "items": 3,
+        "characters": 4000,
+        "tokens": 1000,
+    },
+    {
+        "type": "recall",
+        "time": datetime(2026, 12, 5, 12).timestamp(),
+        "mode": "explicit",
+        "delivery": "explicit",
+        "sessions": ["b", "c"],
+        "items": 2,
+        "characters": 8000,
+        "tokens": 2500,
+    },
+    {
+        "type": "haiku",
+        "time": datetime(2026, 12, 6, 12).timestamp(),
+        "purpose": "index",
+        "task": "summary",
+        "mode": None,
+        "sessions": ["a"],
+        "input_tokens": 1000000,
+        "cache_creation_input_tokens": 1000000,
+        "cache_read_input_tokens": 1000000,
+        "output_tokens": 1500,
+        "total_cost_usd": 3.0,
+        "failed": False,
+        "retry": False,
+    },
+    {
+        "type": "haiku",
+        "time": datetime(2026, 12, 6, 13).timestamp(),
+        "purpose": "index",
+        "task": "summary",
+        "mode": None,
+        "sessions": ["a"],
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0,
+        "total_cost_usd": 0.5,
+        "failed": True,
+        "retry": False,
+    },
+    {
+        "type": "haiku",
+        "time": datetime(2026, 12, 6, 14).timestamp(),
+        "purpose": "index",
+        "task": "summary",
+        "mode": None,
+        "sessions": ["a"],
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 5,
+        "total_cost_usd": 0.25,
+        "failed": False,
+        "retry": True,
+    },
+    {
+        "type": "index",
+        "time": datetime(2026, 12, 6, 11).timestamp(),
+        "session": "a",
+        "status": "keywords",
+        "messages": 10,
+    },
+    {
+        "type": "index",
+        "time": datetime(2026, 12, 6, 12).timestamp(),
+        "session": "a",
+        "status": "summarized",
+        "messages": 12,
+    },
+    {
+        "type": "index",
+        "time": datetime(2026, 12, 6, 12).timestamp(),
+        "session": "b",
+        "status": "keywords",
+        "messages": 1000,
+    },
+    {
+        "type": "haiku",
+        "time": datetime(2026, 11, 20, 12).timestamp(),
+        "purpose": "index",
+        "task": "summary",
+        "mode": None,
+        "sessions": ["z"],
+        "input_tokens": 50,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 50,
+        "total_cost_usd": 1.0,
+        "failed": False,
+        "retry": False,
+    },
+    {
+        "type": "index",
+        "time": datetime(2026, 11, 20, 12).timestamp(),
+        "session": "z",
+        "status": "keywords",
+        "messages": 7,
+    },
 ]
 
 DECEMBER = """session-recall stats · December 2026 (1–31 Dec)
@@ -192,13 +332,19 @@ class StatsTest(SummaryCase):
 
     def test_the_default_is_the_current_calendar_month(self):
         now = datetime.now()
-        ledger_now = [dict(r, time=r["time"] + (datetime(now.year, now.month, 15).timestamp() - datetime(2026, 12, 15).timestamp()))
-                      for r in LEDGER if r["time"] > datetime(2026, 12, 1).timestamp()]
+        ledger_now = [
+            dict(
+                r, time=r["time"] + (datetime(now.year, now.month, 15).timestamp() - datetime(2026, 12, 15).timestamp())
+            )
+            for r in LEDGER
+            if r["time"] > datetime(2026, 12, 1).timestamp()
+        ]
         (self.env.data / "usage.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ledger_now))
         out = self.env.run_skill("stats")
         self.assertIn("items recalled  5 from 3 sessions", out.stdout)
-        self.assertEqual(out.stdout.splitlines()[0].split(" (")[0],
-                         "session-recall stats · %s %d" % (now.strftime("%B"), now.year))
+        self.assertEqual(
+            out.stdout.splitlines()[0].split(" (")[0], "session-recall stats · %s %d" % (now.strftime("%B"), now.year)
+        )
 
     def test_another_month_and_all(self):
         november = self.stats("2026-11")
@@ -225,8 +371,13 @@ class StatsTest(SummaryCase):
 
 class ShortTest(unittest.TestCase):
     def test_numbers_render_as_999_1K_6_7K_3M(self):
-        self.assertEqual([usage.short(n) for n in (0, 999, 1000, 1049, 6700, 18600, 52000, 384000, 999999, 3000000, 3040000, 12500000)],
-                         ["0", "999", "1K", "1K", "6.7K", "18.6K", "52K", "384K", "1M", "3M", "3M", "12.5M"])
+        self.assertEqual(
+            [
+                usage.short(n)
+                for n in (0, 999, 1000, 1049, 6700, 18600, 52000, 384000, 999999, 3000000, 3040000, 12500000)
+            ],
+            ["0", "999", "1K", "1K", "6.7K", "18.6K", "52K", "384K", "1M", "3M", "3M", "12.5M"],
+        )
 
 
 if __name__ == "__main__":

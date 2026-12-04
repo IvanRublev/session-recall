@@ -1,4 +1,5 @@
 """Setup steps that run inside the venv (design section 8, Setup)."""
+
 import json
 import os
 import re
@@ -48,7 +49,10 @@ def retention(out):
     path = settings_path().resolve()  # a symlinked settings file stays a symlink
     settings = _read_settings(path)
     if settings is None:
-        out("Retention: %s is not a readable JSON object, so cleanupPeriodDays stays as it is. Fix the file and run setup again." % path)
+        out(
+            "Retention: %s is not a readable JSON object, so cleanupPeriodDays stays as it is. Fix the file and run setup again."
+            % path
+        )
         return False
     old = settings.get("cleanupPeriodDays")
     number = isinstance(old, (int, float)) and not isinstance(old, bool)
@@ -126,7 +130,13 @@ def _day(mtime):
 def progress_line(done, total, mtime, elapsed):
     """The bar, the percent, the sessions done, the date reached and, from 5% on, the estimated time left."""
     fraction = done / total
-    line = "%s %d%% · %s/%s sessions · reached %s" % (bar(fraction), 100 * done // total, format(done, ","), format(total, ","), _day(mtime))
+    line = "%s %d%% · %s/%s sessions · reached %s" % (
+        bar(fraction),
+        100 * done // total,
+        format(done, ","),
+        format(total, ","),
+        _day(mtime),
+    )
     if fraction >= 0.05:
         line += " · completes in about " + left(elapsed / fraction - elapsed)
     return line
@@ -154,9 +164,11 @@ def index_history(out, tty=False, clock=time.monotonic, short=None):
     total = len(found)
     short = short or Status()
     if total:
-        for line in ("Now the plugin indexes the previous %s sessions, newest first." % format(total, ","),
-                     "Stop whenever the reach is good enough, because search would work on what is indexed so far. "
-                     "Run /session-recall index later to index the rest."):
+        for line in (
+            "Now the plugin indexes the previous %s sessions, newest first." % format(total, ","),
+            "Stop whenever the reach is good enough, because search would work on what is indexed so far. "
+            "Run /session-recall index later to index the rest.",
+        ):
             out(line)
             short.step(line)
     counts = {"indexed": 0, "unchanged": 0, "skipped": 0, "failed": 0}
@@ -175,7 +187,7 @@ def index_history(out, tty=False, clock=time.monotonic, short=None):
             done = part["done"]
             line = progress_line(done, total, part["mtime"], clock() - begin)
             if tty:
-                line = line[:shutil.get_terminal_size().columns - 1]  # a wrapped line would leave a row per redraw
+                line = line[: shutil.get_terminal_size().columns - 1]  # a wrapped line would leave a row per redraw
                 width = max(width, len(line))  # a shorter line must cover the longer one before it
                 print("\r" + line.ljust(width), end="", flush=True)
                 redrawn = True
@@ -188,22 +200,29 @@ def index_history(out, tty=False, clock=time.monotonic, short=None):
     except (OSError, ValueError):
         if redrawn:
             print(flush=True)
-        out("Keyword index: the daemon stopped answering after %d sessions; see plugin.log in %s. "
-            "Run setup again: it continues where it stopped." % (done, data_dir()))
+        out(
+            "Keyword index: the daemon stopped answering after %d sessions; see plugin.log in %s. "
+            "Run setup again: it continues where it stopped." % (done, data_dir())
+        )
         return None
     except KeyboardInterrupt:
         if redrawn:
             print(flush=True)
         reached = (", reached " + _day(found[done - 1][0])) if done else ""
-        message = ("Setup stopped: %s of %s sessions indexed%s. Run /session-recall setup or /session-recall index to continue."
-                   % (format(done, ","), format(total, ","), reached))
+        message = (
+            "Setup stopped: %s of %s sessions indexed%s. Run /session-recall setup or /session-recall index to continue."
+            % (format(done, ","), format(total, ","), reached)
+        )
         out(message)
         short.step(message)
         return None
     if redrawn:
         print(flush=True)
     if found and counts["failed"] == total:
-        out("Keyword index: the daemon failed on every session. Fix that (see plugin.log in %s). Run setup again after fixing it." % data_dir())
+        out(
+            "Keyword index: the daemon failed on every session. Fix that (see plugin.log in %s). Run setup again after fixing it."
+            % data_dir()
+        )
         return None
     result = (counts["indexed"], counts["unchanged"], counts["skipped"] + counts["failed"])
     out("Keyword index done: %d indexed, %d already indexed, %d skipped" % result)
@@ -247,7 +266,9 @@ def _run(out, status):
     signal.signal(signal.SIGTERM, _stopped)
     if index_history(out, tty=sys.stdout.isatty(), short=status) is None:
         return 1
-    step("Setup finished. Search your earlier sessions now, for example: /session-recall where did we decide the retention period")
+    step(
+        "Setup finished. Search your earlier sessions now, for example: /session-recall where did we decide the retention period"
+    )
     return 0
 
 

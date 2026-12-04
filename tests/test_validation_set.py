@@ -1,5 +1,6 @@
 """The 22 labelled queries of docs/session-recall-validation-set.md through explicit search over the 15 fixture
 sessions, with the fake `claude` replaying the recorded Haiku judgements (ticket 10)."""
+
 import json
 import os
 import re
@@ -26,9 +27,15 @@ def rows():
     for line in (DOCS / "session-recall-validation-set.md").read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 10 and cells[0].isdigit():
-            found.append({"n": int(cells[0]), "query": cells[3], "sid": cells[4].strip("`"),
-                          "primary": int(LINES.search(cells[6]).group(1)),
-                          "also": [int(n) for n in LINES.findall(cells[7])]})
+            found.append(
+                {
+                    "n": int(cells[0]),
+                    "query": cells[3],
+                    "sid": cells[4].strip("`"),
+                    "primary": int(LINES.search(cells[6]).group(1)),
+                    "also": [int(n) for n in LINES.findall(cells[7])],
+                }
+            )
     return found
 
 
@@ -63,20 +70,25 @@ class ValidationSetTest(unittest.TestCase):
         cls.addClassCleanup(cls.env.close)
         cls.env.mark_set_up(tantivy=True, embed=True)
         data = cls.env.data
-        (data / "setup.json").write_text(json.dumps({"finished": "2099-01-01T00:00:00+0000"}))  # no history to embed or summarize
+        (data / "setup.json").write_text(
+            json.dumps({"finished": "2099-01-01T00:00:00+0000"})
+        )  # no history to embed or summarize
         for path in sorted(EXAMPLES.glob("*.jsonl")):
             folder = cls.env.projects / project_folder(path.stem)
             folder.mkdir(exist_ok=True)
             shutil.copy(str(path), str(folder / path.name))
-        shutil.copytree(str(EXAMPLES / "vectors"), str(data / "vectors"), ignore=shutil.ignore_patterns("sessions.json"))
+        shutil.copytree(
+            str(EXAMPLES / "vectors"), str(data / "vectors"), ignore=shutil.ignore_patterns("sessions.json")
+        )
         shutil.copy(str(EXAMPLES / "vectors" / "sessions.json"), str(data / "sessions.json"))
         out = cls.env.run_skill("index", **FIXTURE_ENV)
         assert out.returncode == 0 and "indexed 15" in out.stdout, out
         cls.env.stop_daemon()
         cls.snapshot = Path(tempfile.mkdtemp(prefix="session-recall-validation-")) / "data"
         cls.addClassCleanup(shutil.rmtree, str(cls.snapshot.parent), ignore_errors=True)
-        shutil.copytree(str(data), str(cls.snapshot), symlinks=True,
-                        ignore=shutil.ignore_patterns("daemon.*", "*.sock"))
+        shutil.copytree(
+            str(data), str(cls.snapshot), symlinks=True, ignore=shutil.ignore_patterns("daemon.*", "*.sock")
+        )
         cls.env.fake_claude.replay(data, HAIKU)
         cls.sessions = haiku_replay.fixtures(cls.snapshot)
         assert len(cls.sessions) == 15, len(cls.sessions)
@@ -86,14 +98,24 @@ class ValidationSetTest(unittest.TestCase):
         sid = "a0000001-0000-4000-8000-000000000000"
         recorded = json.loads((HAIKU / "summaries.json").read_text(encoding="utf-8"))[sid]
         nodes = self.sessions[sid]["nodes"][:2]
-        body = {"project": self.sessions[sid]["project"], "previous_session_summary": "",
-                "nodes": [{"id": "n%d" % k, "prompt": n["messages"][0][2], "replies": [], "files": []}
-                          for k, n in enumerate(nodes, 1)]}
-        out = self.env.run_claude("-p", "--json-schema", json.dumps({"properties": {"node_summaries": {}}}),
-                                  stdin=json.dumps(body))
-        self.assertEqual(json.loads(out.stdout)["structured_output"], {
-            "node_summaries": {"n%d" % k: recorded["nodes"][str(n["line"])] for k, n in enumerate(nodes, 1)},
-            "session_summary": recorded["session_summary"]})
+        body = {
+            "project": self.sessions[sid]["project"],
+            "previous_session_summary": "",
+            "nodes": [
+                {"id": "n%d" % k, "prompt": n["messages"][0][2], "replies": [], "files": []}
+                for k, n in enumerate(nodes, 1)
+            ],
+        }
+        out = self.env.run_claude(
+            "-p", "--json-schema", json.dumps({"properties": {"node_summaries": {}}}), stdin=json.dumps(body)
+        )
+        self.assertEqual(
+            json.loads(out.stdout)["structured_output"],
+            {
+                "node_summaries": {"n%d" % k: recorded["nodes"][str(n["line"])] for k, n in enumerate(nodes, 1)},
+                "session_summary": recorded["session_summary"],
+            },
+        )
 
     def run_row(self, row):
         """The failures of one row, as strings."""
@@ -115,8 +137,11 @@ class ValidationSetTest(unittest.TestCase):
             failures.append("message 1 has no best-message window for the session")
         elif not self.inside(sid, node_lines, window):
             failures.append("the best-message window %r is not from node(s) at L%s" % (window, node_lines))
-        node = next(n for n in json.loads((self.snapshot / "sessions" / sid / "tree.json").read_text())["structure"]
-                    if n["jsonl_lines"][0] == row["primary"])
+        node = next(
+            n
+            for n in json.loads((self.snapshot / "sessions" / sid / "tree.json").read_text())["structure"]
+            if n["jsonl_lines"][0] == row["primary"]
+        )
         pointer = "   jsonl: %s (L%d-%d)" % (Path(row_path(env, sid)), *node["jsonl_lines"])
         if pointer not in pointers.splitlines():
             failures.append("no pointer %r in the output" % pointer)
@@ -129,7 +154,7 @@ class ValidationSetTest(unittest.TestCase):
             for item in items:
                 if "prompts" in item and haiku_replay.session_of(self.sessions, item) == sid:
                     prefix = self.sessions[sid]["prompts"] + " — "
-                    return item["summary"][len(prefix):] if item["summary"].startswith(prefix) else None
+                    return item["summary"][len(prefix) :] if item["summary"].startswith(prefix) else None
         return None
 
     def inside(self, sid, lines, window):

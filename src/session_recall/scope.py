@@ -1,4 +1,5 @@
 """One indexed session as the explicit search reads it, and the best message inside a scope (design section 6.1)."""
+
 import functools
 import json
 import re
@@ -20,7 +21,9 @@ class Session:
         self.folder = data_dir() / "sessions" / sid
         self.tree = indexer._read_json(self.folder / "tree.json", {})
         self.nodes = self.tree.get("structure", [])
-        self.idx = next((int(i) for i, s in indexer._read_json(data_dir() / "sessions.json", {}).items() if s == sid), None)
+        self.idx = next(
+            (int(i) for i, s in indexer._read_json(data_dir() / "sessions.json", {}).items() if s == sid), None
+        )
         self._lines = None
         self._messages = {}
 
@@ -34,7 +37,7 @@ class Session:
             if self._lines is None:
                 self._lines = self.mirror_path.read_text(encoding="utf-8").split("\n")
             first, last = self.nodes[j]["mirror_lines"]
-            self._messages[j] = mirror.node_messages(self._lines[first - 1:last])
+            self._messages[j] = mirror.node_messages(self._lines[first - 1 : last])
         return self._messages[j]
 
     def all_messages(self):
@@ -70,7 +73,9 @@ def best_message(query, session, lines):
         fused[line] = fused.get(line, 0) + 1 / (RRF_K + rank)
     chunks = {}
     if query.vector is not None and session.meta.get("vectors") and session.idx is not None:
-        chunks = {ln: v for ln, v in vectors.message_scores(data_dir(), query.vector, session.idx).items() if ln in lines}
+        chunks = {
+            ln: v for ln, v in vectors.message_scores(data_dir(), query.vector, session.idx).items() if ln in lines
+        }
         for rank, line in enumerate(sorted(chunks, key=lambda ln: (-chunks[ln][0], ln)), 1):
             fused[line] = fused.get(line, 0) + VECTOR_WEIGHT / (RRF_K + rank)
     if not fused:
@@ -91,6 +96,7 @@ def best_message(query, session, lines):
 def _stem():
     try:
         from py_rust_stemmers import SnowballStemmer
+
         return SnowballStemmer("english").stem_word
     except ImportError:  # shortcut: without the stemmer (shipped with fastembed) only exact words centre the window
         return lambda word: word
@@ -109,5 +115,5 @@ def view(text, question, chunk_start, width):
         if stem(word.group().lower()) in wanted:
             start = max(0, word.start() - width // 2)
             break
-    shown = " ".join(text[start:start + width].split())
+    shown = " ".join(text[start : start + width].split())
     return ("… " if start else "") + shown + (" …" if start + width < len(text) else "")

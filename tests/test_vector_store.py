@@ -1,4 +1,5 @@
 """Vector segments, the `vectors` flag and the fusion of vector and keyword ranks (ticket 06)."""
+
 import json
 import os
 import shutil
@@ -32,8 +33,11 @@ class StoreCase(unittest.TestCase):
     def setUp(self):
         root = Path(tempfile.mkdtemp(prefix="session-recall-vectors-"))
         self.addCleanup(shutil.rmtree, str(root), ignore_errors=True)
-        for key, value in {"SESSION_RECALL_DATA": root / "data", "CLAUDE_CONFIG_DIR": root / "claude",
-                           "SESSION_RECALL_TEST_NO_BIRTHTIME": "1"}.items():
+        for key, value in {
+            "SESSION_RECALL_DATA": root / "data",
+            "CLAUDE_CONFIG_DIR": root / "claude",
+            "SESSION_RECALL_TEST_NO_BIRTHTIME": "1",
+        }.items():
             os.environ[key] = str(value)
             self.addCleanup(os.environ.pop, key)
         self.data = root / "data"
@@ -59,8 +63,10 @@ class SegmentTest(StoreCase):
     def test_a_segment_is_a_float32_matrix_next_to_its_int_id_array(self):
         vectors.append(self.data, numpy.array([[0, 1, 1, 0], [0, 1, 2, 40]]), numpy.array([unit(0), unit(1)]))
         vectors.append(self.data, numpy.array([[1, 5, 5, 0]]), numpy.array([unit(2)]))
-        self.assertEqual(sorted(p.name for p in (self.data / "vectors").iterdir()),
-                         ["chunks-000.ids.npy", "chunks-000.npy", "chunks-001.ids.npy", "chunks-001.npy"])
+        self.assertEqual(
+            sorted(p.name for p in (self.data / "vectors").iterdir()),
+            ["chunks-000.ids.npy", "chunks-000.npy", "chunks-001.ids.npy", "chunks-001.npy"],
+        )
         rows = numpy.load(str(self.data / "vectors" / "chunks-000.npy"))
         ids = numpy.load(str(self.data / "vectors" / "chunks-000.ids.npy"))
         self.assertEqual((rows.dtype, rows.shape, ids.shape), (numpy.float32, (2, 768), (2, 4)))
@@ -125,7 +131,7 @@ class MemoryMappedSearchTest(StoreCase):
 
     def five_segments(self):
         for sessions in ([0, 1, 1], [1], [2, 0, 0, 3, 1], [3, 3], [0, 2, 2, 2]):
-            self.segment(sessions, lines=[1, 2, 3, 4, 5][:len(sessions)])
+            self.segment(sessions, lines=[1, 2, 3, 4, 5][: len(sessions)])
         return self.rng.normal(size=768).astype("float32")
 
     def test_scores_and_message_scores_equal_the_stacked_matrix_over_segments_of_different_sizes(self):
@@ -145,8 +151,10 @@ class MemoryMappedSearchTest(StoreCase):
     def test_no_search_stacks_the_segments(self):
         query = self.five_segments()
         real = numpy.concatenate
+
         def fail(*args, **kwargs):
             raise AssertionError("numpy.concatenate called")
+
         numpy.concatenate = fail
         try:
             vectors.scores(self.data, query)
@@ -157,8 +165,10 @@ class MemoryMappedSearchTest(StoreCase):
     def test_no_search_holds_more_than_one_segment(self):
         import gc
         import weakref
+
         query = self.five_segments()
         real, maps = numpy.load, []
+
         def load(path, *args, **kwargs):
             result = real(path, *args, **kwargs)
             if kwargs.get("mmap_mode") == "r":
@@ -166,6 +176,7 @@ class MemoryMappedSearchTest(StoreCase):
                 self.assertEqual([m() for m in maps if m() is not None], [], "an earlier map is still referenced")
                 maps.append(weakref.ref(result))
             return result
+
         numpy.load = load
         try:
             for call in (lambda: vectors.scores(self.data, query), lambda: vectors.message_scores(self.data, query, 0)):
@@ -190,14 +201,18 @@ class MemoryMappedSearchTest(StoreCase):
         class Spy:
             def __init__(self, array):
                 self.array = array
+
             def __len__(self):
                 return len(self.array)
+
             def __getitem__(self, key):
                 part = self.array[key]
                 seen.append(len(part))
                 return part
 
-        numpy.load = lambda path, *a, **k: Spy(real(path, *a, **k)) if k.get("mmap_mode") == "r" else real(path, *a, **k)
+        numpy.load = lambda path, *a, **k: (
+            Spy(real(path, *a, **k)) if k.get("mmap_mode") == "r" else real(path, *a, **k)
+        )
         try:
             found = vectors.scores(self.data, query)
             self.assertEqual((max(seen), sum(seen)), (1000, 3500))
@@ -222,6 +237,7 @@ class MemoryMappedSearchTest(StoreCase):
 
     def test_segment_rows_defaults_to_32768(self):
         from session_recall import config
+
         self.assertEqual(config.get("segment_rows"), 32768)
 
     def sizes(self):
@@ -231,22 +247,25 @@ class MemoryMappedSearchTest(StoreCase):
         """`count` segments of `rows` rows each, every row marked by its running number in the node id."""
         made = 0
         for _ in range(count):
-            vectors.append(self.data, numpy.array([[0, made + n, made + n, 0] for n in range(rows)]),
-                           self.rng.normal(size=(rows, 768)).astype("float32"))
+            vectors.append(
+                self.data,
+                numpy.array([[0, made + n, made + n, 0] for n in range(rows)]),
+                self.rng.normal(size=(rows, 768)).astype("float32"),
+            )
             made += rows
 
     def stacked_ids(self):
         return numpy.concatenate([numpy.load(str(i)) for _, i in vectors._segments(self.data)])[:, 1].tolist()
 
     def test_compaction_repacks_many_small_segments_into_full_ones_and_a_remainder_in_order(self):
-        self.configure(segment_rows=32)  # 70 segments of 1,000 rows become 2 of 32,768 and 1 of 4,464
+        self.configure(segment_rows=32)  # 70 segments of 1,024 rows become 2 of 32,768 and 1 of 6,144
         self.fill(70, 1)
         vectors.compact(self.data, 64)
         self.assertEqual(self.sizes(), [32, 32, 6])
         self.assertEqual(self.stacked_ids(), list(range(70)))
 
     def test_compaction_leaves_exactly_64_small_segments_alone_and_repacks_65(self):
-        self.configure(segment_rows=64)  # 65 segments of 20,000 rows become 39 of 32,768 and 1 of 22,048
+        self.configure(segment_rows=64)  # 65 segments of 19,968 rows become 39 of 32,768 and 1 of 19,968
         self.fill(64, 39)
         vectors.compact(self.data, 64)
         self.assertEqual(self.sizes(), [39] * 64)
@@ -271,7 +290,9 @@ class MemoryMappedSearchTest(StoreCase):
         self.assertEqual([n for n in loaded if not n.endswith(".ids.npy")], [])
         self.fill(55, 1)  # 65 small segments
         vectors.compact(self.data, 64)
-        after = {p.name: p.stat().st_mtime_ns for p in (self.data / "vectors").glob("chunks-*.npy") if "ids" not in p.name}
+        after = {
+            p.name: p.stat().st_mtime_ns for p in (self.data / "vectors").glob("chunks-*.npy") if "ids" not in p.name
+        }
         self.assertEqual({n: t for n, t in after.items() if n in full}, full)
         self.assertEqual(self.sizes(), [4] * 100 + [4] * 16 + [1])
         vectors.prune(self.data, set())  # every row of session 0 goes: the segments are empty
@@ -302,6 +323,7 @@ class FlagTest(StoreCase):
 class DeletionTest(StoreCase):
     def test_vectors_that_come_back_for_a_deleted_session_are_discarded(self):
         from session_recall import daemon, embedder
+
         idx = self.make("s1", ["alpha", "beta"])
         job = embedder.Job("s1", idx, [(idx, 1, 1, 0)], ["alpha"])
         indexer.remove_session("s1")
@@ -310,6 +332,7 @@ class DeletionTest(StoreCase):
 
     def test_vectors_that_come_back_set_the_flag_and_a_reused_session_number_does_not_take_a_stranger_s_rows(self):
         from session_recall import daemon, embedder
+
         idx = self.make("s1", ["alpha", "beta"])
         indexer.remove_session("s1")
         self.assertEqual(self.make("s2", ["gamma", "delta"]), idx)  # the freed number is taken again
@@ -329,6 +352,7 @@ class DeletionTest(StoreCase):
         self.assertEqual(sorted(p.name for p in (self.data / "sessions").glob("*")), [])
         self.assertEqual(json.loads((self.data / "sessions.json").read_text()), {})
         from session_recall import keyword
+
         self.assertEqual(keyword.search("word0"), [])
 
 

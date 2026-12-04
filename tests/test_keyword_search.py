@@ -40,9 +40,12 @@ class SearchCase(base.IndexCase):
 
     def py(self, code):
         """Runs `code` in the venv with the plugin's source on the path; returns stdout."""
-        out = subprocess.run([str(self.env.venv_python), "-c",
-                              "import sys; sys.path.insert(0, %r)\n%s" % (str(REPO / "src"), code)],
-                             capture_output=True, text=True, env=self.env.env())
+        out = subprocess.run(
+            [str(self.env.venv_python), "-c", "import sys; sys.path.insert(0, %r)\n%s" % (str(REPO / "src"), code)],
+            capture_output=True,
+            text=True,
+            env=self.env.env(),
+        )
         self.assertEqual(out.returncode, 0, out.stderr)
         return out.stdout.strip()
 
@@ -53,8 +56,9 @@ class SearchCase(base.IndexCase):
 class RankTest(SearchCase):
     def test_session_found_only_by_an_exact_identifier_reaches_the_top_10(self):
         for i in range(12):
-            self.make("crowd-%02d" % i, ["deploy the build pipeline", "deploy again"],
-                      ["deploy done", "deploy finished"])
+            self.make(
+                "crowd-%02d" % i, ["deploy the build pipeline", "deploy again"], ["deploy done", "deploy finished"]
+            )
         self.make("target", ["tidy up", "one more thing"], ["it is the zq7_flange_handler call", "ok"])
         self.assertLess(self.found("deploy", "zq7_flange_handler").index("target"), 10)
 
@@ -86,8 +90,10 @@ class RankTest(SearchCase):
     def test_current_session_does_not_use_up_the_top_500(self):
         self.make("cur", ["quartz " * 5, "more"], ["quartz " * 5] * 2)
         self.make("other", ["quartz widget notes", "more"])
-        self.py("from session_recall import keyword; keyword.TOP_MESSAGES = 1\n"
-                "assert [h[0] for h in keyword.search('quartz', 'cur')] == ['other']")
+        self.py(
+            "from session_recall import keyword; keyword.TOP_MESSAGES = 1\n"
+            "assert [h[0] for h in keyword.search('quartz', 'cur')] == ['other']"
+        )
 
     def test_out_of_range_period_is_a_missing_session_not_a_traceback(self):
         out = self.env.run_skill("index", "9999-12")
@@ -116,9 +122,16 @@ class RankTest(SearchCase):
 
 class KeywordIndexTest(SearchCase):
     def test_every_prompt_and_claude_text_message_is_one_document_and_rewrites_add_none(self):
-        self.write("s1", [base.user("u1", "first", ts(0)), base.reply("answer", ts(0, 1)),
-                          base.tool_result(ts(0, 2)), base.user("u2", "second", ts(0, 3)),
-                          base.reply("answer two", ts(0, 4))])
+        self.write(
+            "s1",
+            [
+                base.user("u1", "first", ts(0)),
+                base.reply("answer", ts(0, 1)),
+                base.tool_result(ts(0, 2)),
+                base.user("u2", "second", ts(0, 3)),
+                base.reply("answer two", ts(0, 4)),
+            ],
+        )
         self.index("s1")
         self.assertEqual(self.doc_count(), 4)
         self.py("from session_recall.indexer import index_session; index_session('s1', force=True)")
@@ -142,8 +155,12 @@ class KeywordIndexTest(SearchCase):
 
     def test_documents_carry_sid_and_the_jsonl_line(self):
         self.make("s1", ["first", "second"], ["the needle reply", "ok"])
-        hits = json.loads(self.py("import json; from session_recall import keyword; "
-                                  "print(json.dumps([h[:2] for h in keyword.search('needle')]))"))
+        hits = json.loads(
+            self.py(
+                "import json; from session_recall import keyword; "
+                "print(json.dumps([h[:2] for h in keyword.search('needle')]))"
+            )
+        )
         self.assertEqual(hits, [["s1", 2]])
 
     def test_body_is_cut_at_4000_characters(self):

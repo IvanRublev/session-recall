@@ -1,4 +1,5 @@
 """The setup steps that run in the venv, with the daemon replaced by a stub."""
+
 import os
 import tempfile
 import unittest
@@ -30,28 +31,43 @@ class IndexHistoryTest(unittest.TestCase):
         self.lines = []
 
     def test_a_daemon_that_stops_answering_ends_the_step_with_a_rerun_hint(self):
-        with mock.patch.object(setup.ipc, "ensure", return_value=True), \
-                mock.patch.object(setup.ipc, "stream", side_effect=ConnectionError("gone")):
+        with (
+            mock.patch.object(setup.ipc, "ensure", return_value=True),
+            mock.patch.object(setup.ipc, "stream", side_effect=ConnectionError("gone")),
+        ):
             self.assertIsNone(setup.index_history(self.lines.append))
         text = "\n".join(self.lines)
         self.assertIn("stopped answering", text)
         self.assertIn("Run setup again", text)
 
     def test_one_session_the_daemon_fails_on_is_named_and_skipped_and_the_rest_are_indexed(self):
-        parts = [part(1, "s2", "indexed"), part(2, "s1", "failed", "session-recall: request failed"), part(3, "s0", "unchanged"),
-                 {"output": "indexed 1, unchanged 1, skipped 0, failed 1", "code": 0}]
-        with mock.patch.object(setup.ipc, "ensure", return_value=True), \
-                mock.patch.object(setup.ipc, "stream", return_value=iter(parts)):
+        parts = [
+            part(1, "s2", "indexed"),
+            part(2, "s1", "failed", "session-recall: request failed"),
+            part(3, "s0", "unchanged"),
+            {"output": "indexed 1, unchanged 1, skipped 0, failed 1", "code": 0},
+        ]
+        with (
+            mock.patch.object(setup.ipc, "ensure", return_value=True),
+            mock.patch.object(setup.ipc, "stream", return_value=iter(parts)),
+        ):
             self.assertEqual(setup.index_history(self.lines.append), (1, 1, 1))
         text = "\n".join(self.lines)
         self.assertRegex(text, r"failed on session s\d: .*request failed")
         self.assertIn("1 indexed, 1 already indexed, 1 skipped", text)
 
     def test_a_daemon_that_fails_on_every_session_stops_the_step(self):
-        with mock.patch.object(setup.ipc, "ensure", return_value=True), \
-                mock.patch.object(setup.ipc, "stream", side_effect=lambda *a, **k: iter(
+        with (
+            mock.patch.object(setup.ipc, "ensure", return_value=True),
+            mock.patch.object(
+                setup.ipc,
+                "stream",
+                side_effect=lambda *a, **k: iter(
                     [part(i, "s%d" % (3 - i), "failed", "session-recall: request failed") for i in (1, 2, 3)]
-                    + [{"output": "indexed 0, unchanged 0, skipped 0, failed 3", "code": 0}])):
+                    + [{"output": "indexed 0, unchanged 0, skipped 0, failed 3", "code": 0}]
+                ),
+            ),
+        ):
             self.assertIsNone(setup.index_history(self.lines.append))
         self.assertIn("request failed", "\n".join(self.lines))
         self.assertNotIn("done:", "\n".join(self.lines))

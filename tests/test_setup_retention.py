@@ -1,4 +1,5 @@
 """Setup, step 3: cleanupPeriodDays is raised to at least 9999 in the user settings."""
+
 import json
 import os
 import tempfile
@@ -70,7 +71,9 @@ class RetentionTest(unittest.TestCase):
         self.path.chmod(0o600)
         modes = []
         original = os.replace
-        with mock.patch.object(os, "replace", side_effect=lambda a, b: (modes.append(os.stat(a).st_mode & 0o777), original(a, b))[1]):
+        with mock.patch.object(
+            os, "replace", side_effect=lambda a, b: (modes.append(os.stat(a).st_mode & 0o777), original(a, b))[1]
+        ):
             setup.retention(self.lines.append)
         self.assertEqual(modes, [0o600])
 

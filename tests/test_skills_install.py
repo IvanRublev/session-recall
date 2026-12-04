@@ -1,4 +1,5 @@
 """The `npx skills add` install: the manifest finds the skill, and setup writes the hooks itself (ticket 15)."""
+
 import json
 import os
 import re
@@ -30,7 +31,12 @@ def plugin_hooks():
 
 def entries(settings):
     """[(event, hook)] of the `hooks` block, in file order."""
-    return [(event, hook) for event, groups in settings.get("hooks", {}).items() for group in groups for hook in group["hooks"]]
+    return [
+        (event, hook)
+        for event, groups in settings.get("hooks", {}).items()
+        for group in groups
+        for hook in group["hooks"]
+    ]
 
 
 class ManifestTest(unittest.TestCase):
@@ -69,8 +75,12 @@ class HooksStepTest(unittest.TestCase):
     def test_every_hook_of_hooks_json_is_written_with_the_wrappers_pointing_at_the_skill_folder_and_a_marker(self):
         ok, saved = self.run_step({"theme": "dark"})
         self.assertTrue(ok)
-        want = [(event, dict(h, command=h["command"].replace(PLUGIN_ROOT, '"%s"' % REPO) + " " + MARKER))
-                for event, groups in plugin_hooks().items() for g in groups for h in g["hooks"]]
+        want = [
+            (event, dict(h, command=h["command"].replace(PLUGIN_ROOT, '"%s"' % REPO) + " " + MARKER))
+            for event, groups in plugin_hooks().items()
+            for g in groups
+            for h in g["hooks"]
+        ]
         self.assertEqual(len(want), 5)
         self.assertEqual(entries(saved), want)
         self.assertEqual(saved["theme"], "dark")
@@ -86,8 +96,14 @@ class HooksStepTest(unittest.TestCase):
 
     def test_the_users_own_hooks_and_other_keys_stay_where_they_are(self):
         mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}], "extra": 1}
-        mixed = {"hooks": [{"type": "command", "command": "echo also mine"}, {"type": "command", "command": "old " + MARKER}]}
-        start = {"model": "opus", "env": {"A": "1"}, "hooks": {"PreToolUse": [mine], "Stop": [mixed], "Notification": [mine]}}
+        mixed = {
+            "hooks": [{"type": "command", "command": "echo also mine"}, {"type": "command", "command": "old " + MARKER}]
+        }
+        start = {
+            "model": "opus",
+            "env": {"A": "1"},
+            "hooks": {"PreToolUse": [mine], "Stop": [mixed], "Notification": [mine]},
+        }
         self.run_step(start)
         _, saved = self.run_step()
         self.assertEqual({k: v for k, v in saved.items() if k != "hooks"}, {"model": "opus", "env": {"A": "1"}})
@@ -173,7 +189,8 @@ class WrittenHooksTest(DeliveryCase):
         written = json.loads(self.env.settings.read_text())
         self.env.hook_commands = lambda: {
             event: [(h["command"], h.get("async", False)) for g in groups for h in g["hooks"]]
-            for event, groups in written["hooks"].items()}
+            for event, groups in written["hooks"].items()
+        }
         plain = self.env.env
         self.env.env = lambda **extra: plain(**dict(extra, CLAUDE_PLUGIN_ROOT=None))
 

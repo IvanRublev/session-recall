@@ -1,4 +1,5 @@
 """`/session-recall index off|on|status`: the marker file `index.off` stops the daemon and keeps it down."""
+
 import subprocess
 import time
 import unittest
@@ -11,8 +12,10 @@ from test_vector_daemon import FAKE
 harness.use_tantivy()
 harness.use_fastembed()
 
-OFF = ("session-recall: indexing is off and the daemon is stopped. Searches and indexing wait for "
-       "/session-recall index on.")
+OFF = (
+    "session-recall: indexing is off and the daemon is stopped. Searches and indexing wait for "
+    "/session-recall index on."
+)
 ON = "session-recall: indexing is on."
 REFUSED = "session-recall: indexing is off: run /session-recall index on."
 USAGE = "Usage: /session-recall index [on|off|status]"
@@ -74,8 +77,13 @@ class RefuseTest(IndexSwitchCase):
     def test_a_search_an_index_run_and_status_refuse_and_start_no_daemon(self):
         for args in (("quartz",), ("index",), ("index", "30d"), ("status",), ("index", "status")):
             # a command that waits for the daemon raises TimeoutExpired instead of hanging the run
-            out = subprocess.run(["bash", str(harness.REPO / "scripts" / "skill.sh"), *args], capture_output=True,
-                                 text=True, env=self.env.env(**FAKE), timeout=20)
+            out = subprocess.run(
+                ["bash", str(harness.REPO / "scripts" / "skill.sh"), *args],
+                capture_output=True,
+                text=True,
+                env=self.env.env(**FAKE),
+                timeout=20,
+            )
             self.assertEqual((args, out.returncode, out.stdout.strip()), (args, 0, REFUSED))
         self.assertEqual(self.daemons(), [])
 
@@ -88,8 +96,9 @@ class OffTest(IndexSwitchCase):
 
     def test_every_hook_event_starts_no_python_and_no_daemon(self):
         for event in ("SessionStart", "UserPromptSubmit", "PreToolUse"):
-            self.assertEqual(self.env.run_hook(event, {"session_id": "cur", "prompt": "a b c d e f g"},
-                                               **FAKE).stdout, "")
+            self.assertEqual(
+                self.env.run_hook(event, {"session_id": "cur", "prompt": "a b c d e f g"}, **FAKE).stdout, ""
+            )
         self.stop("live")
         self.assertEqual(self.stop_sync().stdout, "")
         time.sleep(1)

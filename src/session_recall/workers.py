@@ -1,4 +1,5 @@
 """Index workers: child processes that parse JSONL files for the daemon, which stays the only writer (design section 8)."""
+
 import os
 import pickle
 import sys
@@ -103,8 +104,14 @@ class Pool:
 
         try:
             for sid in sids:
-                waiting.append((sid, executor.submit(self.prepare, sid, path=paths[sid]) if paths
-                                else executor.submit(self.prepare, sid)))
+                waiting.append(
+                    (
+                        sid,
+                        executor.submit(self.prepare, sid, path=paths[sid])
+                        if paths
+                        else executor.submit(self.prepare, sid),
+                    )
+                )
                 if len(waiting) >= AHEAD * self.size:
                     sid, future = waiting.popleft()
                     yield sid, settled(future)

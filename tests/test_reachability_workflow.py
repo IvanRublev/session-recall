@@ -11,8 +11,16 @@ TAG_SETS = {
     "linux_x86_64": [t % "x86_64" for t in LINUX],
     "linux_aarch64": [t % "aarch64" for t in LINUX],
     "macos_arm64": ["macosx_14_0_arm64", "macosx_13_0_arm64", "macosx_11_0_arm64", "macosx_11_0_universal2"],
-    "macos_x86_64": ["macosx_13_0_x86_64", "macosx_12_0_x86_64", "macosx_11_0_x86_64", "macosx_10_15_x86_64",
-                     "macosx_13_0_universal2", "macosx_12_0_universal2", "macosx_11_0_universal2", "macosx_10_15_universal2"],
+    "macos_x86_64": [
+        "macosx_13_0_x86_64",
+        "macosx_12_0_x86_64",
+        "macosx_11_0_x86_64",
+        "macosx_10_15_x86_64",
+        "macosx_13_0_universal2",
+        "macosx_12_0_universal2",
+        "macosx_11_0_universal2",
+        "macosx_10_15_universal2",
+    ],
 }
 
 
@@ -28,7 +36,7 @@ class ReachabilityWorkflowTest(unittest.TestCase):
         self.assertRegex(on, r"workflow_dispatch:")
 
     def test_model_job_downloads_the_pinned_model_on_the_smallest_runner(self):
-        job = self.text[self.text.index("  model:"):self.text.index("  wheels:")]
+        job = self.text[self.text.index("  model:") : self.text.index("  wheels:")]
         self.assertRegex(job, r"runs-on: ubuntu-latest")
         self.assertIn("model.download(", job)
         self.assertIn("SESSION_RECALL_DATA", job)
@@ -49,11 +57,12 @@ class ReachabilityWorkflowTest(unittest.TestCase):
         self.assertRegex(self.text, r"required_versions=\(3\.9\)")
         self.assertRegex(self.text, r"warn_versions=\(3\.12 3\.13 3\.14\)")
         self.assertIn("::warning::", self.text)
-        required = self.text[self.text.index("required_versions"):self.text.index("warn_versions")]
+        required = self.text[self.text.index("required_versions") : self.text.index("warn_versions")]
         self.assertNotIn("::warning::", required)
 
     def test_every_pinned_revision_matches_the_code(self):
         from session_recall import model
+
         self.assertIn(model.REVISION, self.text)
         self.assertIn(model.FILES[0]["sha256"], self.text)
 

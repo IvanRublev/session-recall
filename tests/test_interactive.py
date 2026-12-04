@@ -1,5 +1,6 @@
 """The interactive recall trigger: the UserPromptSubmit hook hands the prompt to the daemon, which searches in the
 background and writes the pending file (ticket 12)."""
+
 import json
 import os
 import time
@@ -49,9 +50,19 @@ class InteractiveCase(WantedCase):
         """Runs the UserPromptSubmit hook as a typed prompt; returns the seconds it took."""
         self.n += 1
         started = time.monotonic()
-        out = self.env.run_hook("UserPromptSubmit", dict(
-            {"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text,
-             "prompt_id": prompt_id or "p%d" % self.n}, **payload), **FAKE)
+        out = self.env.run_hook(
+            "UserPromptSubmit",
+            dict(
+                {
+                    "hook_event_name": "UserPromptSubmit",
+                    "session_id": sid,
+                    "prompt": text,
+                    "prompt_id": prompt_id or "p%d" % self.n,
+                },
+                **payload,
+            ),
+            **FAKE,
+        )
         self.assertEqual((out.returncode, out.stdout), (0, ""), out.stderr)
         return time.monotonic() - started
 
@@ -92,14 +103,18 @@ class TriggerTest(InteractiveCase):
         self.assertEqual(self.asked(), [ASK])
         self.assertEqual([p.name for p in (self.env.data / "pending").glob("*.json")], ["twice.json"])
 
-    def test_a_task_notification_of_5_words_starts_no_search_in_the_prompt_and_the_stop_hook_but_a_typed_prompt_does(self):
+    def test_a_task_notification_of_5_words_starts_no_search_in_the_prompt_and_the_stop_hook_but_a_typed_prompt_does(
+        self,
+    ):
         self.fake.can(picks("s0n0"), match=NODES)
         self.start(**FAKE)
         self.old_session()
         notice = "<task-notification> the quartz pipeline finished </task-notification>"
         self.prompt(notice, sid="monitor")
         for nth in (0, 1):  # the async indexing hook and the sync delivery hook
-            out = self.env.run_hook("Stop", {"hook_event_name": "Stop", "session_id": "monitor", "prompt": notice}, nth=nth, **FAKE)
+            out = self.env.run_hook(
+                "Stop", {"hook_event_name": "Stop", "session_id": "monitor", "prompt": notice}, nth=nth, **FAKE
+            )
             self.assertEqual((out.returncode, out.stdout), (0, ""), out.stderr)
         self.prompt("what about the quartz pipeline", sid="typed")
         wait_for(lambda: self.pending("typed").exists())
@@ -143,7 +158,9 @@ class ExclusionTest(InteractiveCase):
         calls = len(self.asked())
         self.prompt()
         time.sleep(1.5)
-        self.assertEqual((len(self.asked()), self.injected(), self.running().exists()), (calls, [first[0], second], False))
+        self.assertEqual(
+            (len(self.asked()), self.injected(), self.running().exists()), (calls, [first[0], second], False)
+        )
 
     def test_the_current_session_is_not_a_candidate(self):
         self.fake.can(picks("s0n0"), match=NODES)

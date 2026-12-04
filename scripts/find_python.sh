@@ -1,6 +1,6 @@
 # Finds the freshest Python from 3.9 on for setup (design section 8, Python). Sourced by setup.sh; bash 3.2 compatible.
 # SR_PATH, when set, replaces PATH for the walk. sr_find_python collects every passing install into SR_CANDS (freshest first, ties in search order),
-# sets the array SR_PY (the interpreter and any leading arguments) to the first, and prints what it rejected; sr_select N makes the Nth the choice.
+# sets the array SR_PY (the interpreter and any leading arguments) to the first, and notes rejects in SR_TRIED; sr_select N makes the Nth the choice.
 
 SR_FIXED=(/opt/homebrew/bin/python3.9 /opt/homebrew/bin/python3 /usr/local/bin/python3.9 /usr/local/bin/python3 /usr/bin/python3.9 /usr/bin/python3)
 if [ -n "${SESSION_RECALL_FIXED_PATHS:-}" ]; then IFS=: read -r -a SR_FIXED <<<"$SESSION_RECALL_FIXED_PATHS"; fi

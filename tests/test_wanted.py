@@ -1,4 +1,5 @@
 """Recall requests and the wanted map: an old session gets vectors and summaries once a recall result points into it (ticket 09)."""
+
 import json
 import os
 import re
@@ -18,7 +19,7 @@ harness.use_fastembed()
 
 from session_recall import daemon, indexer, search  # noqa: E402
 
-NODES = r'\"question\"'  # in the body of the node-level message of the explicit search
+NODES = r"\"question\""  # in the body of the node-level message of the explicit search
 SUMMARY = '"previous_session_summary"'  # in the body of a summary call
 
 
@@ -68,16 +69,25 @@ class RecallRequestTest(WantedCase):
         self.fake.can(answer(1, 2), match=SUMMARY)
         self.start(**FAKE)
         self.old_session()
-        self.assertEqual((self.meta("old1")["vectors"], self.wanted(), (self.env.data / "vectors").exists()), (False, {}, False))
+        self.assertEqual(
+            (self.meta("old1")["vectors"], self.wanted(), (self.env.data / "vectors").exists()), (False, {}, False)
+        )
         first = self.recall("quartz")
         self.assertIn("historical context", first)
         wait_for(lambda: self.meta_vectors("old1") and self.meta("old1")["summarized"])
         wait_for(lambda: self.wanted() == {})
         self.assertEqual(self.segment_lines(), {"chunks-000.ids.npy": [1, 2, 3, 4]})
-        self.assertEqual([n["summary"] for n in json.loads((self.env.data / "sessions" / "old1" / "tree.json").read_text())["structure"]],
-                         ["summary of node 1", "summary of node 2"])
+        self.assertEqual(
+            [
+                n["summary"]
+                for n in json.loads((self.env.data / "sessions" / "old1" / "tree.json").read_text())["structure"]
+            ],
+            ["summary of node 1", "summary of node 2"],
+        )
         second = self.recall("quartz")
-        self.assertGreater(self.score(second, "old1"), self.score(first, "old1"))  # a vector rank joins the keyword rank
+        self.assertGreater(
+            self.score(second, "old1"), self.score(first, "old1")
+        )  # a vector rank joins the keyword rank
         node_items = [i["text"] for b in self.bodies()[-1:] for i in b["items"]]
         self.assertIn("quartz one -> summary of node 1", node_items)
 
@@ -85,6 +95,7 @@ class RecallRequestTest(WantedCase):
 class RankTest(unittest.TestCase):
     def test_a_5_year_old_session_ranked_first_in_both_lists_falls_between_yesterdays_29th_and_31st(self):
         now = datetime.now(timezone.utc)
+
         def stamp(days):
             return (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
@@ -95,7 +106,10 @@ class RankTest(unittest.TestCase):
         by_vector = {sid: (1 - n / 100, metas[sid]) for n, sid in enumerate(order)}
         query = search.Query.__new__(search.Query)
         query.text, query.current_sid, query.vector, query.hits = "q", None, object(), hits
-        with mock.patch.object(search, "_meta", metas.get), mock.patch.object(search, "_vector_scores", lambda q, p: by_vector):
+        with (
+            mock.patch.object(search, "_meta", metas.get),
+            mock.patch.object(search, "_vector_scores", lambda q, p: by_vector),
+        ):
             ranked = [sid for _, sid, _ in search.rank(query, limit=100)]
         # yesterday's sessions rank 1..60 in both lists once ancient takes list rank 1: y28 is 29th, y30 is 31st
         self.assertLess(ranked.index("y28"), ranked.index("ancient"))
@@ -121,6 +135,7 @@ class PoolTierTest(unittest.TestCase):
 
     def test_a_long_wanted_session_yields_to_new_stop_hook_text_between_its_batches(self):
         from session_recall import embedder
+
         self.pool.gate = threading.Event()
         gate = self.pool.gate
         self.pool.add("long", 0, *rows("long", embedder.BATCH * 3), front=False, wanted=True)
@@ -153,14 +168,17 @@ class RestartTest(WantedCase):
         wait_for(lambda: self.ask() is None)
         return self.start(**FAKE)
 
-    def test_the_daemon_drops_entries_of_sessions_not_in_sessions_json_and_requeues_the_rest_so_they_get_vectors_and_summaries(self):
+    def test_the_daemon_drops_entries_of_sessions_not_in_sessions_json_and_requeues_the_rest_so_they_get_vectors_and_summaries(
+        self,
+    ):
         self.fake.can(answer(1, 2), match=SUMMARY)
         self.start(**FAKE)
         self.old_session()
         self.ask("exit")
         wait_for(lambda: self.ask() is None)
-        (self.env.data / "wanted.json").write_text(json.dumps({"old1": {"vectors": True, "summaries": True},
-                                                               "ghost": {"vectors": True, "summaries": True}}))
+        (self.env.data / "wanted.json").write_text(
+            json.dumps({"old1": {"vectors": True, "summaries": True}, "ghost": {"vectors": True, "summaries": True}})
+        )
         self.start(**FAKE)
         wait_for(lambda: self.meta_vectors("old1") and self.meta("old1")["summarized"])
         wait_for(lambda: self.wanted() == {})
@@ -233,7 +251,10 @@ class DeletionTest(unittest.TestCase):
         sid = "gone"
         records = []
         for i in range(2):
-            records += [base.user("%s-u%d" % (sid, i), "prompt %d" % i, old(i * 2)), base.reply("reply %d" % i, old(i * 2 + 1))]
+            records += [
+                base.user("%s-u%d" % (sid, i), "prompt %d" % i, old(i * 2)),
+                base.reply("reply %d" % i, old(i * 2 + 1)),
+            ]
         path = self.env.projects / "-proj" / (sid + ".jsonl")
         path.parent.mkdir()
         path.write_text("".join(json.dumps(r) + "\n" for r in records))

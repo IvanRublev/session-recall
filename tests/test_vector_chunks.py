@@ -1,4 +1,5 @@
 """Splitting messages into 512-token chunks with a 64-token overlap, and cutting queries (ticket 06)."""
+
 import os
 import unittest
 from unittest import mock
@@ -11,8 +12,16 @@ from tokenizers import Tokenizer  # noqa: E402
 
 from session_recall import chunker, model  # noqa: E402
 
-TOKENIZER = Tokenizer.from_file(str(harness.model_cache() / "models" / "models--nomic-ai--nomic-embed-text-v1.5"
-                                    / "snapshots" / model.REVISION / "tokenizer.json"))
+TOKENIZER = Tokenizer.from_file(
+    str(
+        harness.model_cache()
+        / "models"
+        / "models--nomic-ai--nomic-embed-text-v1.5"
+        / "snapshots"
+        / model.REVISION
+        / "tokenizer.json"
+    )
+)
 
 
 def count(text):
@@ -40,8 +49,8 @@ class ChunkTest(unittest.TestCase):
         self.assertEqual(sizes[0], 512)
         self.assertTrue(all(size <= 512 for size in sizes))
         for (start, chunk), (next_start, _next_chunk) in zip(found, found[1:]):
-            self.assertEqual(text[start:start + len(chunk)], chunk)
-            shared = text[next_start:start + len(chunk)]  # what the two chunks have in common
+            self.assertEqual(text[start : start + len(chunk)], chunk)
+            shared = text[next_start : start + len(chunk)]  # what the two chunks have in common
             self.assertEqual(count(shared), 64)
         last_start, last = found[-1]
         self.assertEqual(last_start + len(last), len(text))

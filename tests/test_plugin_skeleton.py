@@ -88,7 +88,7 @@ class WrapperTest(HarnessCase):
             self.assertEqual(json.loads(Path(f"{rec}.in").read_text()), payload)
 
     def pending(self):
-        """A pending result and a running search, so the PreToolUse and sync Stop hooks start Python."""
+        """A pending result, so the PreToolUse and sync Stop hooks start Python."""
         (self.env.data / "pending").mkdir()
         (self.env.data / "pending" / "cur.json").write_text("{}")
 
@@ -109,7 +109,8 @@ class WrapperTest(HarnessCase):
         (root / "src" / "session_recall").mkdir(parents=True)
         marker = self.env.data / "marker"
         (root / "src" / "session_recall" / "hook.py").write_text(
-            "import sys\nopen(%r, 'w').write(sys.argv[1] + sys.stdin.read())\n" % str(marker))
+            "import sys\nopen(%r, 'w').write(sys.argv[1] + sys.stdin.read())\n" % str(marker)
+        )
         self.pending()
         self.assert_silent(self.env.run_hook("Stop", {"session_id": "cur"}, nth=1, CLAUDE_PLUGIN_ROOT=str(root)))
         self.assertEqual(marker.read_text(), 'stop-sync{"session_id": "cur"}')
@@ -120,8 +121,7 @@ class WrapperTest(HarnessCase):
         read_end, write_end = os.pipe()
         os.close(read_end)
         command = self.env.hook_commands()["SessionStart"][0][0]
-        done = subprocess.run(["/bin/sh", "-c", command], stdout=write_end, stderr=subprocess.PIPE,
-                              env=self.env.env())
+        done = subprocess.run(["/bin/sh", "-c", command], stdout=write_end, stderr=subprocess.PIPE, env=self.env.env())
         os.close(write_end)
         self.assertEqual((done.returncode, done.stderr), (0, b""))
 
@@ -159,14 +159,22 @@ class FakeClaudeTest(HarnessCase):
         fake.can({"summaries": ["s1"]}, match="summarize")
         out = self.env.run_claude("-p", "--output-format", "json", stdin="please summarize")
         self.assertEqual(json.loads(out.stdout)["structured_output"], {"summaries": ["s1"]})
-        self.assertEqual(fake.calls(), [{"args": ["-p", "--output-format", "json"],
-                                         "stdin": "please summarize", "env": {}}])
+        self.assertEqual(
+            fake.calls(), [{"args": ["-p", "--output-format", "json"], "stdin": "please summarize", "env": {}}]
+        )
 
     def test_stream_json_answers_each_stdin_line(self):
         self.env.fake_claude.can({"ids": [1]}, match="m1")
         self.env.fake_claude.can({"ids": [2]}, match="m2")
-        out = self.env.run_claude("-p", "--input-format", "stream-json", "--output-format",
-                                  "stream-json", "--verbose", stdin='{"x":"m1"}\n{"x":"m2"}\n')
+        out = self.env.run_claude(
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            stdin='{"x":"m1"}\n{"x":"m2"}\n',
+        )
         results = [json.loads(line)["structured_output"] for line in out.stdout.splitlines()]
         self.assertEqual(results, [{"ids": [1]}, {"ids": [2]}])
 
@@ -180,6 +188,7 @@ class FakeClaudeTest(HarnessCase):
 class DataFolderAndBirthtimeTest(HarnessCase):
     def test_data_dir_follows_session_recall_data(self):
         from session_recall import paths
+
         os.environ["SESSION_RECALL_DATA"] = "/x/y"
         self.addCleanup(os.environ.pop, "SESSION_RECALL_DATA", None)
         self.assertEqual(paths.data_dir(), Path("/x/y"))
@@ -188,6 +197,7 @@ class DataFolderAndBirthtimeTest(HarnessCase):
 
     def test_birth_time_unavailable_with_test_switch(self):
         from session_recall import birthtime
+
         f = Path(self.env.data.parent) / "f.jsonl"
         f.write_text("{}")
         if sys.platform in ("darwin", "win32"):
