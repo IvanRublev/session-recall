@@ -216,7 +216,7 @@ cd session-recall
 claude --plugin-dir .
 ```
 
-To run the tests, follow the Development section in [AGENTS.md](AGENTS.md). The tests read synthetic fixtures committed in [tests/fixtures/](tests/fixtures/).
+To run the tests, follow the Development section in [AGENTS.md](AGENTS.md). The tests read synthetic fixtures committed in [tests/_fixtures/](tests/_fixtures/).
 
 ## Usage
 

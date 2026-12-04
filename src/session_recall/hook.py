@@ -1,10 +1,13 @@
+"""The plugin hooks (session-start, user-prompt-submit, pre-tool-use, stop-async, stop-sync). Called by scripts/hook.sh, which hooks/hooks.json runs."""
+
 import json
 import os
 import sys
 import time
 
-from . import haiku, ipc
-from .paths import data_dir
+from .core import haiku
+from .runtime import ipc
+from .core.paths import data_dir
 
 MIN_WORDS = 5
 STOP_WAIT = 15  # seconds the sync Stop hook waits for a search in flight (hook timeout 20)

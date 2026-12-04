@@ -24,7 +24,7 @@ jobs:
           cd src
           python3 -E -s - <<'PY'
           import os
-          from session_recall import model
+          from session_recall.vector import model
 
           assert model.REVISION == os.environ["HF_REVISION"], model.REVISION
           snapshot = model.download()  # raises ModelError when a file is missing or its sha256 differs from the pin

@@ -2,6 +2,9 @@
   "name": "session-recall",
   "version": "0.1.1",
   "description": "Recalls relevant earlier Claude Code sessions by meaning and keyword.",
+  "author": {
+    "name": "Ivan Rublev"
+  },
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json"
 }

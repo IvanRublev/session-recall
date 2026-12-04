@@ -363,7 +363,7 @@ Outside the seam:
   - **Steps, each a separate check:**
     1. The Python search finds a Python 3.9 or newer; a planted `python3` in a group-writable folder (POSIX) and a candidate path containing `..` are rejected; `SESSION_RECALL_PYTHON` naming an unusable interpreter prints the ignoring line and the search goes on to find a Python.
     2. Setup runs with `SESSION_RECALL_DATA` set to an empty temp folder and indexes the fixture sessions by keywords. The model may come from an `actions/cache` keyed on the pinned revision; the reachability CI below covers the real download.
-    3. The fixture sessions in `tests/fixtures/smoke/` are indexed, and their mirrors equal the committed ones byte for byte.
+    3. The fixture sessions in `tests/_fixtures/smoke/` are indexed, and their mirrors equal the committed ones byte for byte.
     4. `/session-recall <query>` with the question from design section 7 returns pointers to both fixture sessions with the expected JSONL lines.
     5. The SessionStart hook wrapper starts the daemon. A second start while it runs gives no second daemon, and killing it and calling a hook again starts a new one.
     6. The UserPromptSubmit wrapper hands a prompt to the daemon and returns at once, the daemon writes a pending file through the fake `claude`, and the PreToolUse wrapper delivers it once and moves it into `delivered/`.
@@ -377,7 +377,7 @@ Outside the seam:
 
 ### Prior art
 
-The tests in `tests/` follow this seam: `tests/harness.py` builds the isolated environment and the fake `claude`. The measurements in the design doc were scratch probes: hook-event counts, overhead tokens and the rewake behaviour. The fake-`claude` stub carries over the stdin-input finding from those probes. `probity.config.js` enforces TDD and snake_case file names under `src/`.
+The tests in `tests/` follow this seam: `tests/_support/harness.py` builds the isolated environment and the fake `claude`. The measurements in the design doc were scratch probes: hook-event counts, overhead tokens and the rewake behaviour. The fake-`claude` stub carries over the stdin-input finding from those probes. `probity.config.js` enforces TDD and snake_case file names under `src/`.
 
 ## Out of Scope
 

@@ -1,6 +1,6 @@
 # session-recall
 
-Claude Code plugin that finds past sessions. Code in `src/session_recall/`, hooks in `hooks/`, wrappers in `scripts/`, skills in `skills/`, design and spec in `docs/`. To install the plugin as a user, see README.md, section "Installation".
+Claude Code plugin that finds past sessions. Code in `src/session_recall/` (`core/` shared infrastructure, `index/` sessions into keyword and summary data, `vector/` embeddings, `recall/` search, `runtime/` daemon, its workers and the recall log, `stats/` usage report, `install/` setup; `cli.py` and `hook.py` are the entry points; `tests/` mirrors these folders, with helpers in `tests/_support/` and fixtures in `tests/_fixtures/`), hooks in `hooks/`, wrappers in `scripts/`, skills in `skills/`, design and spec in `docs/`. To install the plugin as a user, see README.md, section "Installation".
 
 ## Development
 

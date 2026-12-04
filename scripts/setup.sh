@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /session-recall setup: finds the freshest Python from 3.9 on, builds the venv, then hands over to session_recall.setup.
+# /session-recall setup: finds the freshest Python from 3.9 on, builds the venv, then hands over to session_recall.install.setup.
 here=$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd) || exit 1
 . "$here/common.sh"
 . "$here/find_python.sh"
@@ -37,7 +37,7 @@ requirements=${SESSION_RECALL_REQUIREMENTS:-$here/../requirements.txt}
 
 pip_install() {
   echo "pip: installing $requirements (binary wheels only)"
-  (cd "$here/../src" && "$vpy" -E -s -m session_recall.deps "$requirements" "$DATA/pip.log")
+  (cd "$here/../src" && "$vpy" -E -s -m session_recall.install.deps "$requirements" "$DATA/pip.log")
 }
 
 # One line naming why pip failed on Python $1: a missing wheel when pip says so, else pip's own failure.
@@ -93,4 +93,4 @@ fi
 echo "Installed packages:"
 "$vpy" -E -s -m pip list --disable-pip-version-check --format=freeze | sed 's/^/  /'
 
-cd "$here/../src" && exec "$vpy" -E -s -m session_recall.setup
+cd "$here/../src" && exec "$vpy" -E -s -m session_recall.install.setup

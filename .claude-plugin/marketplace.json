@@ -1,0 +1,14 @@
+{
+  "name": "session-recall",
+  "owner": {
+    "name": "Ivan Rublev"
+  },
+  "description": "Claude Code plugin that finds relevant earlier sessions by meaning and keyword.",
+  "plugins": [
+    {
+      "name": "session-recall",
+      "source": "./",
+      "description": "Recalls relevant earlier Claude Code sessions by meaning and keyword."
+    }
+  ]
+}

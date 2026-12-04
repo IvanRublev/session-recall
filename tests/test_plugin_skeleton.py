@@ -187,7 +187,7 @@ class FakeClaudeTest(HarnessCase):
 
 class DataFolderAndBirthtimeTest(HarnessCase):
     def test_data_dir_follows_session_recall_data(self):
-        from session_recall import paths
+        from session_recall.core import paths
 
         os.environ["SESSION_RECALL_DATA"] = "/x/y"
         self.addCleanup(os.environ.pop, "SESSION_RECALL_DATA", None)
@@ -196,7 +196,7 @@ class DataFolderAndBirthtimeTest(HarnessCase):
         self.assertEqual(paths.data_dir(), Path.home() / ".claude" / "session-recall")
 
     def test_birth_time_unavailable_with_test_switch(self):
-        from session_recall import birthtime
+        from session_recall.core import birthtime
 
         f = Path(self.env.data.parent) / "f.jsonl"
         f.write_text("{}")

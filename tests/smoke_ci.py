@@ -2,7 +2,7 @@
 
 Usage: python tests/smoke_ci.py python|setup|search|hooks|fallbacks, in that order (`fallbacks` also runs alone).
 The script calls the wrappers and skill commands the way Claude Code does, with the stdin JSON and the environment it
-passes; the leg from Claude Code to the hook command is not tested. Haiku goes to the fake `claude` of tests/fake_claude.py,
+passes; the leg from Claude Code to the hook command is not tested. Haiku goes to the fake `claude` of tests/_support/fake_claude.py,
 installed as a console script so that it is an executable on every system. Stdlib only: it runs on the runner's Python (3.9 or newer).
 """
 
@@ -23,7 +23,7 @@ for stream in (sys.stdout, sys.stderr):  # setup prints the progress bar; a Wind
     stream.reconfigure(encoding="utf-8", errors="replace")
 
 REPO = Path(__file__).resolve().parent.parent
-EXAMPLES = REPO / "tests" / "fixtures" / "smoke"
+EXAMPLES = REPO / "tests" / "_fixtures" / "smoke"
 TEMP = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
 ROOT = Path(os.environ.get("SMOKE_DIR") or TEMP / "session-recall-smoke")
 CACHE = Path(os.environ.get("SMOKE_MODEL_CACHE") or TEMP / "model-cache")
@@ -75,7 +75,7 @@ def env(**extra):
         CLAUDE_CONFIG_DIR=posix(CONFIG),
         CLAUDE_CODE_ENTRYPOINT="cli",
         CLAUDE_PLUGIN_ROOT=posix(REPO),
-        FAKE_CLAUDE_SCRIPT=posix(REPO / "tests" / "fake_claude.py"),
+        FAKE_CLAUDE_SCRIPT=posix(REPO / "tests" / "_support" / "fake_claude.py"),
         FAKE_CLAUDE_STATE=posix(STATE),
         PATH=os.pathsep.join([str(BIN), base.get("PATH", "")]),
     )
@@ -127,7 +127,7 @@ def ask(op="version"):
             "-E",
             "-s",
             "-c",
-            "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import ipc\n"
+            "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall.runtime import ipc\n"
             "print(json.dumps(ipc.call(%r)))" % (str(REPO / "src"), op),
         ]
     )
@@ -257,7 +257,7 @@ def write_replay():
     (HAIKU / "judgements.json").write_text(json.dumps({"1": row}), encoding="utf-8")
     shutil.copy(str(EXAMPLES / "summaries.json"), str(HAIKU / "summaries.json"))
     (STATE / "replay.json").write_text(
-        json.dumps({"tests": str(REPO / "tests"), "data": str(DATA), "haiku": str(HAIKU)})
+        json.dumps({"tests": str(REPO / "tests" / "_support"), "data": str(DATA), "haiku": str(HAIKU)})
     )
 
 
@@ -287,7 +287,7 @@ def phase_setup():
     """Scenario: a first install on an empty data folder, through the real /session-recall setup (skill.sh).
     - Setup exits 0 and prints "Setup finished". Catches: any step failing on this OS (venv, pip wheels, model download, hooks, daemon, index). How: run it with the fake `claude` first on PATH.
     - Every fixture session is indexed by keywords, none skipped. Catches: JSONL discovery or parsing breaking, for example Windows paths or encodings. How: the counts line equals (3 indexed, 0, 0).
-    - The built mirrors equal the committed ones byte for byte. Catches: line-ending or timezone differences between systems. How: compare bytes of mirror.md with tests/fixtures/smoke/<sid>.md.
+    - The built mirrors equal the committed ones byte for byte. Catches: line-ending or timezone differences between systems. How: compare bytes of mirror.md with tests/_fixtures/smoke/<sid>.md.
     """
     shutil.rmtree(str(ROOT), ignore_errors=True)
     for folder in (DATA, CONFIG / "projects", STATE):
@@ -357,8 +357,8 @@ def phase_search():
                 "-E",
                 "-s",
                 "-c",
-                "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall import vectors\n"
-                "from session_recall.paths import data_dir\nroot = data_dir()\nvectors.compact(root, 64)\n"
+                "import sys; sys.path.insert(0, %r)\nimport json\nfrom session_recall.vector import vectors\n"
+                "from session_recall.core.paths import data_dir\nroot = data_dir()\nvectors.compact(root, 64)\n"
                 "vectors.prune(root, {int(i) for i in json.loads((root / 'sessions.json').read_text())})"
                 % str(REPO / "src"),
             ]

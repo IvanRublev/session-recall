@@ -1,6 +1,6 @@
 # Session-recall validation set
 
-Labelled queries for the validation run in design §9 and spec stories 71 and 72. They run over the 15 synthetic sessions in `tests/fixtures/examples/` (August to November 2026), which hold no private data.
+Labelled queries for the validation run in design §9 and spec stories 71 and 72. They run over the 15 synthetic sessions in `tests/_fixtures/examples/` (August to November 2026), which hold no private data.
 
 Query types: fact (one phrased as "what"), why, context, who and indirect who. A context query shares no keywords with the session, but the session answers it. A who query asks directly for a person; an indirect who statement leads to a person without naming them.
 
@@ -37,7 +37,7 @@ The set holds 22 queries: 11 fact, 2 why, 4 context, 3 who, 2 indirect who. Row 
 
 ## Expected pointers
 
-`tests/test_validation_set.py` checks every row against the pairing rule in design §7: the session is in the top 10 of the first message, the best-message window of the session comes from the primary node or an also-correct node, and the output holds the `jsonl:` pointer of the primary node. The fake `claude` replays the recorded verdicts in `tests/fixtures/examples/haiku/judgements.json`, which mark the labelled session and nodes `yes` and every other session `no`.
+`tests/recall/test_validation_set.py` checks every row against the pairing rule in design §7: the session is in the top 10 of the first message, the best-message window of the session comes from the primary node or an also-correct node, and the output holds the `jsonl:` pointer of the primary node. The fake `claude` replays the recorded verdicts in `tests/_fixtures/examples/haiku/judgements.json`, which mark the labelled session and nodes `yes` and every other session `no`.
 
 ## Typed-prompt filter decisions
 

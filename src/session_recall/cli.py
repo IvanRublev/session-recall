@@ -1,10 +1,13 @@
+"""The `/session-recall` skill commands. Called by scripts/skill.sh, which skills/session-recall/SKILL.md runs."""
+
 import os
 import sys
 import time
 
-from . import ipc, usage
-from .paths import data_dir, index_marker, interactive_marker
-from .progress import Status
+from .runtime import ipc
+from .stats import usage
+from .core.paths import data_dir, index_marker, interactive_marker
+from .core.progress import Status
 
 
 MODES = {"--capped": "capped", "--full": "full"}
@@ -97,7 +100,7 @@ def main(argv):
         for reply in ipc.stream(op, timeout=None, **args):
             if reply.get("done"):  # an index pass: one part per session, as in setup's history pass
                 passed = True
-                from .setup import progress_line  # heavy imports, so only a pass loads them
+                from .install.setup import progress_line  # heavy imports, so only a pass loads them
 
                 line = progress_line(reply["done"], reply["total"], reply["mtime"], time.monotonic() - begin)
                 print(line, flush=True)
