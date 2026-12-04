@@ -18,3 +18,17 @@ jobs:
           echo "OK: ruff check found nothing"
           ruff format --check src tests scripts
           echo "OK: the code is formatted"
+
+  habit-hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check structural smells in every file (.habit-hooks/config.toml)
+        run: |
+          set -euo pipefail
+          python -m pip install -r requirements-dev.txt
+          habit-hooks --all
+          echo "OK: habit-hooks found nothing"
