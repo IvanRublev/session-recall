@@ -13,6 +13,7 @@ from test_mirror_index import at, reply, user
 harness.use_tantivy()
 
 from session_recall.index import indexer  # noqa: E402
+from session_recall.index.indexer import store  # noqa: E402
 
 
 class HoldersCase(unittest.TestCase):
@@ -41,9 +42,9 @@ class HoldersCase(unittest.TestCase):
 
     def test_unchanged_trees_of_other_sessions_are_not_read_again(self):
         reads = []
-        original = indexer._read_json
-        indexer._read_json = lambda path, default: (reads.append(path.name), original(path, default))[1]
-        self.addCleanup(setattr, indexer, "_read_json", original)
+        original = store.read_json
+        store.read_json = lambda path, default: (reads.append(path.name), original(path, default))[1]
+        self.addCleanup(setattr, store, "read_json", original)
         for i in range(12):
             self.session("s%02d" % i, [user("a%d" % i, "first %d" % i, at(0)), user("b%d" % i, "second %d" % i, at(1))])
         self.assertLessEqual(

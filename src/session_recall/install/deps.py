@@ -27,8 +27,35 @@ def progress_line(done, name, elapsed, expected=EXPECTED, finished=False):
     return line
 
 
-def install(requirements, log, out, status, command=None, clock=time.monotonic, expected=EXPECTED):
-    """Runs pip, writes all its output to `log` and a progress line to `out` and `status` for each package it meets; returns pip's exit code."""
+class PackageProgress:
+    """The packages pip has met so far, and where each one goes: a progress line to `out` and to the `status` file."""
+
+    def __init__(self, out, status, clock=time.monotonic, expected=EXPECTED):
+        self.out, self.status, self.clock, self.expected = out, status, clock, expected
+        self.begin, self.seen, self.last = clock(), set(), ""
+
+    def meet(self, name):
+        """Shows a line for `name` the first time pip names it."""
+        if name in self.seen:
+            return
+        self.seen.add(name)
+        self.last = name
+        self._show(progress_line(len(self.seen), name, self.clock() - self.begin, self.expected))
+
+    def finish(self):
+        """Shows the 100% line, once pip has exited 0 having met a package."""
+        if self.last:
+            self._show(
+                progress_line(len(self.seen), self.last, self.clock() - self.begin, self.expected, finished=True)
+            )
+
+    def _show(self, line):
+        self.out(line)
+        self.status.progress(line)
+
+
+def install(requirements, log, progress, command=None):
+    """Runs pip, writes all its output to `log` and a progress line for each package it meets to `progress`; returns pip's exit code."""
     command = command or [
         sys.executable,
         "-E",
@@ -41,7 +68,6 @@ def install(requirements, log, out, status, command=None, clock=time.monotonic, 
         "-r",
         requirements,
     ]
-    begin, seen, last = clock(), set(), ""
     with (
         open(log, "w", encoding="utf-8") as sink,
         subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True) as pip,
@@ -50,17 +76,10 @@ def install(requirements, log, out, status, command=None, clock=time.monotonic, 
             sink.write(text)
             sink.flush()
             found = SEEN.match(text)
-            name = found.group(1).lower().replace("_", "-") if found else None
-            if name and name not in seen:
-                seen.add(name)
-                last = name
-                line = progress_line(len(seen), name, clock() - begin, expected)
-                out(line)
-                status.progress(line)
-    if pip.returncode == 0 and last:
-        line = progress_line(len(seen), last, clock() - begin, expected, finished=True)
-        out(line)
-        status.progress(line)
+            if found:
+                progress.meet(found.group(1).lower().replace("_", "-"))
+    if pip.returncode == 0:
+        progress.finish()
     return pip.returncode
 
 
@@ -69,8 +88,9 @@ def main(argv):
     return install(
         requirements,
         log,
-        lambda line: print(line, flush=True),
-        Status(os.environ.get("SESSION_RECALL_SETUP_STATUS", "")),
+        PackageProgress(
+            lambda line: print(line, flush=True), Status(os.environ.get("SESSION_RECALL_SETUP_STATUS", ""))
+        ),
     )
 
 

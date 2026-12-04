@@ -66,42 +66,62 @@ def deliver(event, text):
     )
 
 
+def _pre_tool_use(sid, payload):
+    if isinstance(sid, str) and "agent_id" not in payload:  # a subagent's tool call never takes the result
+        result = claim(sid, "tool")
+        if result:
+            deliver("PreToolUse", result["text"])
+
+
+def _stop_sync(sid, payload):
+    if isinstance(sid, str) and not payload.get("stop_hook_active"):
+        pending = wait_for_result(sid)
+        if pending and pending.get("yes"):  # a maybe-only result waits for the next tool call or prompt
+            result = claim(sid, "stop")
+            if result:
+                deliver("Stop", STOP_NOTE % result["path"])
+
+
+def _user_prompt_submit(sid, payload):
+    """True when the prompt was handed to the daemon, which makes it the hook's last act."""
+    result = claim(sid, "prompt")  # a result the tool-call and Stop hooks missed, before the gates
+    if result:
+        deliver("UserPromptSubmit", result["text"].replace(', for "', ', for your previous question: "', 1))
+    if not typed(payload):
+        return False
+    if ipc.ensure(wait=False):  # else the daemon starts and this prompt gets no recall
+        ipc.call("recall", sid=sid, prompt=payload["prompt"], prompt_id=payload.get("prompt_id"))
+    return True
+
+
+def _stop_async(sid):
+    """True when the daemon was told to index the new messages, which makes it the hook's last act."""
+    if not ipc.ensure(wait=True):
+        return False
+    ipc.call("stop", timeout=25, sid=sid)  # the daemon indexes the new messages and queues their embedding
+    return True
+
+
 def main(argv):
     try:
         payload = json.loads(sys.stdin.read())
     except ValueError:
         payload = {}
-    if argv and argv[0] == "session-start":
+    event = argv[0] if argv else None
+    if event == "session-start":
         notice = haiku.notice()
         if notice:
             print("session-recall: " + notice)
     sid = payload.get("session_id") if isinstance(payload, dict) else None
-    event = argv[0] if argv else None
     if event == "pre-tool-use":
-        if isinstance(sid, str) and "agent_id" not in payload:  # a subagent's tool call never takes the result
-            result = claim(sid, "tool")
-            if result:
-                deliver("PreToolUse", result["text"])
-        return
+        return _pre_tool_use(sid, payload)
     if event == "stop-sync":
-        if isinstance(sid, str) and not payload.get("stop_hook_active"):
-            pending = wait_for_result(sid)
-            if pending and pending.get("yes"):  # a maybe-only result waits for the next tool call or prompt
-                result = claim(sid, "stop")
-                if result:
-                    deliver("Stop", STOP_NOTE % result["path"])
-        return
-    if event == "user-prompt-submit" and isinstance(sid, str):
-        result = claim(sid, "prompt")  # a result the tool-call and Stop hooks missed, before the gates
-        if result:
-            deliver("UserPromptSubmit", result["text"].replace(', for "', ', for your previous question: "', 1))
-    if argv and argv[0] == "stop-async" and isinstance(sid, str) and ipc.ensure(wait=True):
-        ipc.call("stop", timeout=25, sid=sid)  # the daemon indexes the new messages and queues their embedding
-        return
-    if argv and argv[0] == "user-prompt-submit" and isinstance(sid, str) and typed(payload):
-        if ipc.ensure(wait=False):  # else the daemon starts and this prompt gets no recall
-            ipc.call("recall", sid=sid, prompt=payload["prompt"], prompt_id=payload.get("prompt_id"))
-        return
+        return _stop_sync(sid, payload)
+    if isinstance(sid, str):
+        if event == "user-prompt-submit" and _user_prompt_submit(sid, payload):
+            return
+        if event == "stop-async" and _stop_async(sid):
+            return
     ipc.ensure(wait=False)  # a daemon that is down or of another version starts; nothing is injected this turn
 
 

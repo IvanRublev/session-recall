@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FOLDERS = [HERE] + sorted(
-    p for p in HERE.iterdir() if p.is_dir() and any(p.glob("test_*.py"))
+    {p.parent for p in HERE.rglob("test_*.py")} - {HERE}
 )  # the tests/ folders mirror src/session_recall/
 
 

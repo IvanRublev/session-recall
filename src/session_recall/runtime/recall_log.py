@@ -2,6 +2,7 @@
 has had time to read (`delivered/`). Written into the usage ledger by the daemon."""
 
 import json
+import logging
 import re
 import time
 
@@ -19,6 +20,7 @@ def estimate_tokens(text):
     try:
         return len(chunker._offsets(text))
     except Exception:
+        logging.exception("counting tokens with the embedder's tokenizer failed")
         return len(text) // 4
 
 

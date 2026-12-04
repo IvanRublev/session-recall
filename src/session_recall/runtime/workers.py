@@ -1,5 +1,6 @@
 """Index workers: child processes that parse JSONL files for the daemon, which stays the only writer (design section 8)."""
 
+import logging
 import os
 import pickle
 import sys
@@ -98,10 +99,7 @@ class Pool:
         executor, waiting = ThreadPoolExecutor(self.size), self.waiting
 
         def settled(future):
-            try:
-                return future.result()
-            except Exception as error:
-                return error
+            return future.exception() or future.result()
 
         try:
             for sid in sids:
@@ -155,6 +153,7 @@ def main():
         except indexer.SessionNotFound:
             reply = ("notfound", None)
         except Exception:
+            logging.exception("preparing session %s failed", sid)
             reply = ("error", traceback.format_exc())
         pickle.dump(reply + (time.process_time(),), out)
         out.flush()

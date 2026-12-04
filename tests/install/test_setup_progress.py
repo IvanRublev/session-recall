@@ -1,75 +1,15 @@
 """Setup, history pass: the progress bar, the hint and the stop message (ticket 18), with the daemon replaced by a stub."""
 
 import io
-import os
-import re
-import shlex
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 import harness
+from progress_pass import LINE, ProgressCase, seconds
 
 harness.use_tantivy()
 
-from session_recall.index import indexer  # noqa: E402
 from session_recall.install import setup  # noqa: E402
-
-BAR = r"[━]*╸[─]*"
-LINE = re.compile(
-    r"^(%s) (\d+)%% · ([\d,]+)/([\d,]+) sessions · reached (\d{4}-\d\d-\d\d) · completes in about (.+)$" % BAR
-)
-DAY = 86400
-
-
-def seconds(text):
-    """Seconds in a time left like `40s`, `5m 50s` or `1h 5m`."""
-    parts = {unit: int(n) for n, unit in re.findall(r"(\d+)([hms])", text)}
-    return parts.get("h", 0) * 3600 + parts.get("m", 0) * 60 + parts.get("s", 0)
-
-
-class ProgressCase(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="session-recall-progress-")
-        self.addCleanup(tmp.cleanup)
-        self.projects = Path(tmp.name) / "projects"
-        (self.projects / "-proj").mkdir(parents=True)
-        os.environ["SESSION_RECALL_DATA"] = str(Path(tmp.name) / "data")
-        self.addCleanup(os.environ.pop, "SESSION_RECALL_DATA")
-        patch = mock.patch.object(indexer, "projects_dir", lambda: self.projects)
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.lines, self.calls, self.requests, self.now = [], [], [], [1000.0]
-
-    def sessions(self, count):
-        """`count` JSONL files one day apart, s0000 the newest."""
-        base = 1_699_963_000  # midday, so a DST change in the span moves no date
-        for i in range(count):
-            path = self.projects / "-proj" / ("s%04d.jsonl" % i)
-            path.write_text("{}\n")
-            os.utime(str(path), (base - i * DAY, base - i * DAY))
-
-    def call(self, op, timeout=None, **args):
-        """The daemon's answer to the one full-speed request: a part per session, newest first, then the summary."""
-        self.requests.append(args)
-        for number, (mtime, sid) in enumerate(indexer.history(), 1):
-            self.calls.append(sid)
-            self.now[0] += 2.0  # every session takes 2 seconds of the faked clock
-            if self.stop_at and len(self.calls) == self.stop_at:
-                raise KeyboardInterrupt
-            yield {"done": number, "mtime": mtime, "sid": sid, "status": "indexed", "error": None, "more": True}
-        yield {"output": "indexed", "code": 0}
-
-    stop_at = None
-
-    def run_pass(self, tty=False):
-        with mock.patch.object(setup.ipc, "stream", self.call):
-            return setup.index_history(self.lines.append, tty=tty, clock=lambda: self.now[0])
-
-    def progress(self):
-        return [line for line in self.lines if "sessions · reached" in line]
 
 
 class NonTerminalTest(ProgressCase):
@@ -160,126 +100,6 @@ class StopTest(ProgressCase):
         self.assertIn("/session-recall setup", message)
         self.assertIn("/session-recall index", message)
         self.assertNotIn("Setup finished", "\n".join(self.lines))
-
-
-class StatusTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="session-recall-status-")
-        self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / "setup.status"
-
-    def read(self):
-        return self.path.read_text().splitlines()
-
-    def test_a_progress_line_replaces_the_one_before_and_a_step_line_replaces_the_progress_line(self):
-        status = setup.Status(str(self.path))
-        status.step("Step 2/5: download embedding model")
-        status.progress("━╸ 5% · 27/548 MB · completes in about 9m 1s")
-        status.progress("━━╸ 10% · 55/548 MB · completes in about 8m 59s")
-        self.assertEqual(
-            self.read(),
-            ["Step 2/5: download embedding model", "", "2/5 ━━╸ 10% · 55/548 MB · completes in about 8m 59s"],
-        )
-        status.step("Step 3/5: raise retention")
-        status.step("Step 4/5: add hooks")
-        self.assertEqual(
-            self.read(),
-            ["Step 2/5: download embedding model", "", "Step 3/5: raise retention", "", "Step 4/5: add hooks"],
-        )
-
-    def test_it_continues_the_lines_setup_sh_wrote(self):
-        self.path.write_text(
-            "Step 1/5: build Python venv\n\n1/5 ━╸ 5% · numpy package\n"
-        )  # a dependency bar line is dropped
-        setup.Status(str(self.path)).step("Step 2/5: download embedding model")
-        self.assertEqual(self.read(), ["Step 1/5: build Python venv", "", "Step 2/5: download embedding model"])
-
-    def test_a_progress_line_names_the_step_that_wrote_the_last_step_line_even_after_a_restart_of_the_writer(self):
-        self.path.write_text("Step 1/5: build Python venv\n")
-        setup.Status(str(self.path)).progress("━╸ 5% · numpy package")
-        self.assertEqual(self.read(), ["Step 1/5: build Python venv", "", "1/5 ━╸ 5% · numpy package"])
-
-    def test_with_no_path_it_writes_nothing(self):
-        status = setup.Status()
-        status.step("Step 2/5: download embedding model")
-        status.progress("━╸ 5%")
-        self.assertEqual(list(self.path.parent.iterdir()), [])
-
-    def test_the_index_pass_puts_the_hint_and_the_last_bar_in_it_and_the_stop_message_after_them(self):
-        status = setup.Status(str(self.path))
-        fixture = ProgressCase("run_pass")
-        fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
-        fixture.sessions(200)
-        fixture.stop_at = 120
-        with mock.patch.object(setup.ipc, "stream", fixture.call):
-            self.assertIsNone(setup.index_history(lambda line: None, clock=lambda: fixture.now[0], short=status))
-        lines = [ln for ln in self.read() if ln]  # the empty lines between messages
-        self.assertEqual(lines[0], "Now the plugin indexes the previous 200 sessions, newest first.")
-        self.assertTrue(lines[1].startswith("Stop whenever"))
-        self.assertTrue(lines[-1].startswith("Setup stopped: 119 of 200 sessions indexed"), lines)
-        self.assertEqual(len(lines), 3)
-
-
-class InstructionsTest(unittest.TestCase):
-    def test_the_skill_tells_the_agent_to_run_setup_in_the_background_and_watch_the_file_from_its_first_line(self):
-        text = (harness.REPO / "skills" / "session-recall" / "SKILL.md").read_text()
-        step = text[text.index("For `setup`") :]
-        self.assertIn("in the background", step)
-        self.assertIn("output going to a log file", step)
-        self.assertIn("Monitor", step)
-        self.assertIn(
-            """prev=; while :; do s=$(cksum < <file>); [ "$s" != "$prev" ] && echo "progress update"; prev=$s; sleep 10; done""",
-            step,
-        )
-        self.assertIn("SESSION_RECALL_SETUP_STATUS", step)
-        self.assertIn("read the log file", step)
-        self.assertIn("unchanged", step)
-        self.assertIn("with no comment", step)
-        self.assertIn("Stop the Monitor after you print a line starting with `Setup finished` or `Setup stopped`", step)
-        self.assertIn("1800000", step)
-        self.assertIn("30 minutes", step)
-        self.assertIn("Print nothing of your own", step)
-        self.assertIn("`progress update`", step)
-
-    def test_the_replaced_lines_are_gone_from_the_code_and_the_tests(self):
-        for old in (
-            "Keyword index: %d sessions" + ", newest first",
-            "sessions done" + ", reached",
-        ):  # split, so this file stays clean
-            for folder in ("src", "tests"):
-                for path in (harness.REPO / folder).rglob("*.py"):
-                    self.assertNotIn(old, path.read_text(), path)
-
-    def test_the_finish_record_is_written_once_before_the_history_pass(self):
-        import inspect
-
-        body = inspect.getsource(setup._run)
-        self.assertEqual(body.count("finish()"), 1)
-        self.assertLess(body.index("finish()"), body.index("index_history("))
-        self.assertLess(body.index("start_daemon("), body.index("finish()"))
-
-    def test_the_monitor_command_emits_one_update_per_tick_and_only_when_the_file_changed(self):
-        text = (harness.REPO / "skills" / "session-recall" / "SKILL.md").read_text()
-        command = re.search(r"`(prev=; while [^`]+ done)`", text).group(1)
-        with tempfile.TemporaryDirectory() as folder:
-            log = Path(folder) / "setup.log"
-            log.write_text("one\n")
-            monitor = subprocess.Popen(
-                command.replace("<file>", shlex.quote(str(log))).replace("sleep 10", "sleep 0.3"),
-                shell=True,
-                stdout=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
-            )
-            self.addCleanup(monitor.wait)
-            self.addCleanup(monitor.stdout.close)
-            self.addCleanup(os.killpg, monitor.pid, 9)
-            self.assertEqual(monitor.stdout.readline(), "progress update\n")
-            with open(str(log), "a") as handle:  # many lines between two ticks make one update
-                for _ in range(50):
-                    handle.write("line\n")
-            self.assertEqual(monitor.stdout.readline(), "progress update\n")
 
 
 if __name__ == "__main__":

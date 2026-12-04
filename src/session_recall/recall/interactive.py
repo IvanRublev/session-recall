@@ -1,11 +1,12 @@
 """One interactive search: a typed prompt ranked, judged by Haiku and turned into the pending result (design section 5)."""
 
+import logging
 import threading
-import traceback
 from datetime import datetime
 
 from ..core import config, haiku
 from . import explicit, pointers, search
+from .asking import Ask
 from ..core.paths import data_dir
 
 SESSIONS, PER_SESSION = 3, 2
@@ -41,7 +42,7 @@ class Search:
         except haiku.HaikuError:
             return None  # a limit that outlasts the wait, an expired login, no CLI, malformed output, a stop
         except Exception:
-            traceback.print_exc()
+            logging.exception("interactive search failed")
             return None
         finally:
             if self.asking:
@@ -61,7 +62,7 @@ class Search:
         if not sessions:
             return None
         kept = explicit._fit(self.prompt, [(n, s, "yes") for n, s in enumerate(sessions)])
-        self.asking = explicit._Ask(self.prompt, lambda part: None, self.cancel, gated=True)
+        self.asking = Ask(self.prompt, lambda part: None, self.cancel, gated=True)
         items = [i for n, s, _ in kept for i in explicit._node_items(n, s)]
         picks = self.asking.ask(items, {i["id"] for i in items}, [s.sid for _, s, _ in kept])
         self.asking.stream.finish()

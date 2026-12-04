@@ -173,7 +173,7 @@ class ValidationSetTest(unittest.TestCase):
         for row in rows():
             try:
                 found = self.run_row(row)
-            except Exception as error:  # a row that crashes fails on its own
+            except (OSError, ValueError, LookupError, StopIteration) as error:  # a row that crashes fails on its own
                 found = ["%s: %s" % (type(error).__name__, error)]
             if found:
                 failing[row["n"]] = found

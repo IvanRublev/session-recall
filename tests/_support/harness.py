@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import stat
 import signal
 import subprocess
 import sys
@@ -12,125 +11,14 @@ import time
 import venv
 from pathlib import Path
 
+from fake_claude_control import FakeClaude
+from packages import _fastembed_dir, _tantivy_dir, model_cache, use_fastembed, use_tantivy  # noqa: F401
+
 REPO = Path(__file__).resolve().parents[2]
 NOTICE = (
-    "session-recall: not set up yet. Run /reload-plugins first if /session-recall is unknown, then /session-recall setup "
+    "session-recall: not set up yet. Run /reload-plugins, then /session-recall setup "
     "(downloads a 547 MB model from Hugging Face and indexes your past sessions by keyword)."
 )
-
-
-def _tantivy_dir():
-    path = Path(tempfile.gettempdir()) / "session-recall-test-tantivy-0.25.1"
-    if not (path / "tantivy").exists():
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "--only-binary=:all:",
-                "--target",
-                str(path),
-                "tantivy==0.25.1",
-            ],
-            check=True,
-        )
-    return path
-
-
-def _fastembed_dir():
-    path = Path(tempfile.gettempdir()) / "session-recall-test-fastembed-0.7.4"
-    if not (path / "fastembed").exists():
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "--only-binary=:all:",
-                "--target",
-                str(path),
-                "fastembed==0.7.4",
-            ],
-            check=True,
-        )
-    return path
-
-
-def model_cache():
-    """The data folder of the shared test cache of the embedding model (its `models` folder holds it), filled once
-    per machine by the plugin's own downloader and checked by sha256; no test downloads it again."""
-    data = Path(tempfile.gettempdir()) / "session-recall-test-model"
-    done = data / "downloaded"
-    if not done.exists():
-        from session_recall.vector import model
-
-        old = os.environ.get("SESSION_RECALL_DATA")
-        os.environ["SESSION_RECALL_DATA"] = str(data)
-        try:
-            model.download(out=lambda line: None)
-        finally:
-            os.environ.pop("SESSION_RECALL_DATA") if old is None else os.environ.update(SESSION_RECALL_DATA=old)
-        done.write_text("ok")
-    return data
-
-
-def use_fastembed():
-    """Lets this process import `session_recall` modules that need numpy, tokenizers or fastembed."""
-    sys.path.insert(0, str(_fastembed_dir()))
-
-
-def use_tantivy():
-    """Lets this process import `session_recall` modules that need tantivy."""
-    sys.path.insert(0, str(_tantivy_dir()))
-
-
-class FakeClaude:
-    """A `claude` stub: canned structured output per rule, records args and stdin."""
-
-    def __init__(self, folder):
-        self.bin = Path(folder) / "bin"
-        self.state = Path(folder) / "state"
-        self.bin.mkdir(parents=True)
-        self.state.mkdir()
-        script = self.bin / "claude"
-        shutil.copy(Path(__file__).with_name("fake_claude.py"), script)
-        script.chmod(script.stat().st_mode | stat.S_IXUSR)
-        self.rules = []
-
-    def can(self, structured_output, match="", usage=None, cost=0):
-        """Reply with `structured_output` when `match` occurs in the call's args or stdin, with the envelope's
-        `usage` (the four token counts) and `total_cost_usd`."""
-        self.rules.append(
-            {"match": match, "structured_output": structured_output, "usage": usage, "total_cost_usd": cost}
-        )
-        (self.state / "rules.json").write_text(json.dumps(self.rules))
-
-    def replay(self, data, haiku):
-        """Answer every call from the Haiku recordings in the folder `haiku`, mapping the ids of the plugin's messages
-        back to the sessions and nodes indexed in the data folder `data` (tests/_support/haiku_replay.py)."""
-        (self.state / "replay.json").write_text(
-            json.dumps({"tests": str(Path(__file__).parent), "data": str(data), "haiku": str(haiku)})
-        )
-
-    def usage_limit(self, reset_epoch):
-        (self.state / "usage_limit").write_text(str(reset_epoch))
-
-    def fail(self, mode, times=None, usage=None, cost=0):
-        """The next `times` calls (all when None) end as `mode`: `login` (expired login), `hang` or `malformed`.
-        A `login` envelope carries `usage` and `cost`; a `hang` reports `usage` before it hangs."""
-        (self.state / "fail.json").write_text(
-            json.dumps({"mode": mode, "times": times, "usage": usage, "total_cost_usd": cost})
-        )
-
-    def recover(self):
-        (self.state / "fail.json").unlink(missing_ok=True)
-
-    def calls(self):
-        log = self.state / "calls.jsonl"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 
 class Env:
@@ -162,6 +50,16 @@ class Env:
                 time.sleep(0.1)
         except (OSError, ValueError):
             pass
+        self._stop_strays()
+
+    def _stop_strays(self):
+        """A daemon a hook started after the pid file was read is still booting: end whatever runs from this data folder."""
+        pattern = str(self.data)
+        subprocess.run(["pkill", "-f", pattern], check=False)
+        for _ in range(100):
+            if subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode:
+                return
+            time.sleep(0.1)
 
     def env(self, **extra):
         base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "SESSION_RECALL"))}

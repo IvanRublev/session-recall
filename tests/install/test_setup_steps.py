@@ -1,5 +1,6 @@
 """The setup steps that run in the venv, with the daemon replaced by a stub."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -75,7 +76,7 @@ class IndexHistoryTest(unittest.TestCase):
 
     def test_finish_writes_an_iso_time_with_a_colon_in_the_offset(self):
         setup.finish()
-        record = setup.json.loads((setup.data_dir() / "setup.json").read_text())
+        record = json.loads((setup.data_dir() / "setup.json").read_text())
         self.assertRegex(record["finished"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
         setup.datetime.fromisoformat(record["finished"])
 

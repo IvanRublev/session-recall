@@ -1,87 +1,28 @@
 """Vector segments in the data folder: `vectors/chunks-NNN.npy` float32 rows next to `chunks-NNN.ids.npy`,
 int64 rows of (session index, node id, JSONL line, char_start); a node id is the JSONL line of its typed prompt."""
 
-import json
 import os
 import re
 
 from ..core import config
+from .scoring import message_scores, scores  # noqa: F401  (the search entry points are read from here)
+from .segments import (
+    _SEGMENT,
+    _crash,
+    _load_ids,
+    _owners_file,
+    _owners_of,
+    _read_owners,
+    _segments,
+    _write,
+    _write_owners,
+)
 
-_SEGMENT = re.compile(r"chunks-(\d+)\.ids\.npy")
 _LEFTOVER = re.compile(r"chunks-(\d+)\.(?:npy|owners\.json)")
-
-
-def _segments(root):
-    """[(vectors file, ids file)] in number order."""
-    found = sorted((root / "vectors").glob("chunks-*.ids.npy"))
-    return [(f.with_name(f.name.replace(".ids.npy", ".npy")), f) for f in found if _SEGMENT.fullmatch(f.name)]
 
 
 def exists(root):
     return bool(_segments(root))
-
-
-def _crash(point):
-    if os.environ.get("SESSION_RECALL_TEST_CRASH") == point:
-        os._exit(9)  # test seam: a daemon killed at this point of a segment write
-
-
-def _owners_file(ids_file):
-    return ids_file.with_name(ids_file.name.replace(".ids.npy", ".owners.json"))
-
-
-def _owners_of(ids):
-    """The distinct session indexes of an ids array (its first column)."""
-    import numpy
-
-    return numpy.unique(ids[ids.dtype.names[0]] if ids.dtype.names else ids[:, 0]).tolist()
-
-
-def _read_owners(ids_file):
-    """The session indexes listed next to a segment, or None when the file is absent, unreadable or not a list of integers."""
-    try:
-        listed = json.loads(_owners_file(ids_file).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    ok = isinstance(listed, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in listed)
-    return listed if ok else None
-
-
-def _write_owners(ids_file, owners):
-    path = _owners_file(ids_file)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(owners), encoding="utf-8")
-    os.replace(str(tmp), str(path))
-
-
-def _load_ids(ids_file):
-    import numpy
-
-    return numpy.load(str(ids_file), allow_pickle=False)
-
-
-def _write(root, ids, rows):
-    """Writes the next segment; its owners file goes in first and its ids file last, because a segment counts once its
-    ids file exists and a crash must leave a list that holds at least the segment's session indexes."""
-    import numpy
-
-    folder = root / "vectors"
-    folder.mkdir(parents=True, exist_ok=True)
-    number = max((int(_SEGMENT.fullmatch(i.name).group(1)) for _, i in _segments(root)), default=-1) + 1
-    swaps = []
-    for name, array in (
-        ("chunks-%03d.npy", rows.astype("float32", copy=False)),
-        ("chunks-%03d.ids.npy", ids.astype("int64", copy=False)),
-    ):
-        path = folder / (name % number)
-        tmp = path.with_name(path.name + ".tmp")
-        with open(str(tmp), "wb") as handle:
-            numpy.save(handle, array)
-        swaps.append((tmp, path))
-    _write_owners(folder / ("chunks-%03d.ids.npy" % number), _owners_of(ids))
-    _crash("owners-before-ids")
-    for tmp, path in swaps:
-        os.replace(str(tmp), str(path))
 
 
 def append(root, ids, rows):
@@ -109,61 +50,59 @@ def has_rows(root, session_idx):
     return any((ids[:, 0] == session_idx).any() for ids in _ids(root))
 
 
-def _cosines(vectors_file, ids_file, query, session_idx=None):
-    """(ids, cosine of each row with `query`) of one segment, through a read-only memory map in slices of `segment_rows`
-    rows; with `session_idx`, only that session's rows. The map is released when this returns."""
-    import numpy
-
-    ids = numpy.load(str(ids_file), allow_pickle=False)
-    rows = numpy.load(str(vectors_file), mmap_mode="r", allow_pickle=False)
-    size = int(config.get("segment_rows"))
-    if session_idx is not None:
-        picked = numpy.flatnonzero(ids[:, 0] == session_idx)
-        ids = ids[picked]
-    cosine = numpy.empty(len(ids), "float32")
-    for start in range(0, len(ids), size):
-        cosine[start : start + size] = (
-            rows[start : start + size] if session_idx is None else rows[picked[start : start + size]]
-        ) @ query
-    return ids, cosine
-
-
-def scores(root, query):
-    """{session index: best chunk cosine} for a unit-length query vector."""
-    import numpy
-
-    query = numpy.asarray(query, dtype="float32")
-    best = {}
-    for vectors_file, ids_file in _segments(root):
-        ids, cosine = _cosines(vectors_file, ids_file, query)
-        if len(ids):
-            owners, inverse = numpy.unique(ids[:, 0], return_inverse=True)
-            top = numpy.full(len(owners), -2.0, dtype="float32")
-            numpy.maximum.at(top, inverse, cosine)
-            for owner, value in zip(owners.tolist(), top.tolist()):
-                best[owner] = max(best.get(owner, value), value)
-    return best
-
-
-def message_scores(root, query, session_idx):
-    """{JSONL line: (best chunk cosine, char_start of that chunk)} of the session's messages that have vectors."""
-    import numpy
-
-    query = numpy.asarray(query, dtype="float32")
-    best = {}
-    for vectors_file, ids_file in _segments(root):
-        ids, cosine = _cosines(vectors_file, ids_file, query, session_idx)
-        for (_, _, line, start), value in zip(ids.tolist(), cosine.tolist()):
-            if line not in best or value > best[line][0]:
-                best[line] = (value, start)
-    return best
-
-
 def _delete(vectors_file, ids_file):
     """Deletes a segment: the ids file first, so a crash leaves files that are no segment."""
     ids_file.unlink()
     vectors_file.unlink()
     _owners_file(ids_file).unlink(missing_ok=True)
+
+
+def _drop_leftovers(root, segments):
+    """Deletes the files of a write that crashed before its ids swap: segment numbers with no ids file."""
+    held = {_SEGMENT.fullmatch(i.name).group(1) for _, i in segments}
+    for leftover in (root / "vectors").glob("chunks-*"):
+        match = _LEFTOVER.fullmatch(leftover.name)
+        if match and match.group(1) not in held:
+            leftover.unlink()
+
+
+def _small_segments(segments, size):
+    """The segments with fewer than `size` rows; the empty ones are deleted on the way."""
+    import numpy
+
+    small = []
+    for vectors_file, ids_file in segments:
+        count = len(numpy.load(str(ids_file), mmap_mode="r", allow_pickle=False))
+        if not count:
+            _delete(vectors_file, ids_file)
+        elif count < size:
+            small.append((vectors_file, ids_file))
+    return small
+
+
+def _repack(root, small, size):
+    """Writes the rows of the `small` segments, in number order, as full segments plus one with the remainder."""
+    import numpy
+
+    rows, ids, filled = numpy.empty((size, 768), "float32"), numpy.empty((size, 4), "int64"), 0
+    for vectors_file, ids_file in small:
+        more_rows, more_ids = (
+            numpy.load(str(vectors_file), allow_pickle=False),
+            numpy.load(str(ids_file), allow_pickle=False),
+        )
+        start = 0
+        while start < len(more_ids):
+            take = min(size - filled, len(more_ids) - start)
+            rows[filled : filled + take], ids[filled : filled + take] = (
+                more_rows[start : start + take],
+                more_ids[start : start + take],
+            )
+            filled, start = filled + take, start + take
+            if filled == size:
+                _write(root, ids, rows)
+                filled = 0
+    if filled:
+        _write(root, ids[:filled], rows[:filled])
 
 
 def compact(root, max_segments):
@@ -174,42 +113,12 @@ def compact(root, max_segments):
     shortcut: a crash between writing the repacked segments and deleting the old ones leaves duplicate rows,
     which search and `lines_of` tolerate; the next repack drops none of them.
     """
-    import numpy
-
     size = int(config.get("segment_rows"))
     segments = _segments(root)
-    held = {_SEGMENT.fullmatch(i.name).group(1) for _, i in segments}
-    for leftover in (root / "vectors").glob("chunks-*"):  # a write that crashed before its ids swap
-        match = _LEFTOVER.fullmatch(leftover.name)
-        if match and match.group(1) not in held:
-            leftover.unlink()
-    small = []
-    for vectors_file, ids_file in segments:
-        count = len(numpy.load(str(ids_file), mmap_mode="r", allow_pickle=False))
-        if not count:
-            _delete(vectors_file, ids_file)
-        elif count < size:
-            small.append((vectors_file, ids_file))
+    _drop_leftovers(root, segments)
+    small = _small_segments(segments, size)
     if len(small) > max_segments:
-        rows, ids, filled = numpy.empty((size, 768), "float32"), numpy.empty((size, 4), "int64"), 0
-        for vectors_file, ids_file in small:
-            more_rows, more_ids = (
-                numpy.load(str(vectors_file), allow_pickle=False),
-                numpy.load(str(ids_file), allow_pickle=False),
-            )
-            start = 0
-            while start < len(more_ids):
-                take = min(size - filled, len(more_ids) - start)
-                rows[filled : filled + take], ids[filled : filled + take] = (
-                    more_rows[start : start + take],
-                    more_ids[start : start + take],
-                )
-                filled, start = filled + take, start + take
-                if filled == size:
-                    _write(root, ids, rows)
-                    filled = 0
-        if filled:
-            _write(root, ids[:filled], rows[:filled])
+        _repack(root, small, size)
         for vectors_file, ids_file in small:
             _delete(vectors_file, ids_file)
 

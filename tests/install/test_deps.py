@@ -34,9 +34,8 @@ class InstallTest(unittest.TestCase):
     def run_install(self, command=FAKE_PIP, expected=4):
         (self.dir / "status").write_text("Step 1/5: build Python venv\n")
         status = Status(str(self.dir / "status"))
-        code = deps.install(
-            "req.txt", str(self.dir / "pip.log"), self.lines.append, status, command=command, expected=expected
-        )
+        progress = deps.PackageProgress(self.lines.append, status, expected=expected)
+        code = deps.install("req.txt", str(self.dir / "pip.log"), progress, command=command)
         return code, status
 
     def test_each_package_takes_an_equal_part_of_the_bar_and_the_end_shows_100_percent(self):

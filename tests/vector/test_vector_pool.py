@@ -43,7 +43,7 @@ class PoolTest(unittest.TestCase):
 
     def test_a_job_is_embedded_in_batches_and_handed_back_whole(self):
         ids, texts = rows("a", embedder.BATCH * 2 + 1)
-        self.pool.add("a", 0, ids, texts, front=False)
+        self.pool.add(embedder.Job("a", 0, ids, texts), front=False)
         self.assertTrue(self.done.wait(10))
         self.assertEqual([len(b) for b in self.pool.batches], [embedder.BATCH, embedder.BATCH, 1])
         self.assertEqual(self.finished, [("a", (embedder.BATCH * 2 + 1, 768))])
@@ -53,10 +53,10 @@ class PoolTest(unittest.TestCase):
         self.pool.gate = threading.Event()
         gate = self.pool.gate
         ids, texts = rows("long", embedder.BATCH * 3)
-        self.pool.add("long", 0, ids, texts, front=False)
+        self.pool.add(embedder.Job("long", 0, ids, texts), front=False)
         self.assertTrue(self.pool.started.wait(10))
         ids, texts = rows("new", 2)
-        self.pool.add("new", 1, ids, texts, front=True)
+        self.pool.add(embedder.Job("new", 1, ids, texts), front=True)
         gate.set()
         self.assertTrue(self.pool.wait_idle(10))
         order = [b[0].split("-")[0] for b in self.pool.batches]
@@ -66,7 +66,7 @@ class PoolTest(unittest.TestCase):
         self.pool.gate = threading.Event()
         gate = self.pool.gate
         ids, texts = rows("a", 3)
-        self.pool.add("a", 0, ids, texts, front=True)
+        self.pool.add(embedder.Job("a", 0, ids, texts), front=True)
         self.assertEqual(self.pool.queued_lines("a"), {0, 1, 2})
         self.assertEqual(self.pool.queued_lines("b"), set())
         gate.set()
@@ -77,7 +77,7 @@ class PoolTest(unittest.TestCase):
         self.pool.gate = threading.Event()
         gate = self.pool.gate
         ids, texts = rows("gone", embedder.BATCH * 2)
-        self.pool.add("gone", 0, ids, texts, front=False)
+        self.pool.add(embedder.Job("gone", 0, ids, texts), front=False)
         self.assertTrue(self.pool.started.wait(10))
         self.pool.drop("gone")
         gate.set()

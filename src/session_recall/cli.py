@@ -58,7 +58,8 @@ def index_switch(word):
     return 0
 
 
-def main(argv):
+def _local(argv):
+    """The exit code of a command that needs no daemon (interactive, index on/off, stats); None for any other."""
     if argv[:1] == ["interactive"]:
         return interactive(argv[1:])
     if argv[:1] == ["index"] and argv[1:2] in (["on"], ["off"]):
@@ -70,29 +71,40 @@ def main(argv):
         text = usage.report(argv[1] if len(argv) > 1 else None)
         print(text if text else "session-recall: stats takes YYYY-MM or all.", end="" if text else "\n")
         return 0 if text else 1
+    return None
+
+
+def _index_request(options):
+    """The daemon request of `index [--capped|--full] [period|session-id]`; None when the options do not fit."""
+    flags = [a for a in options if a in MODES]
+    rest = [a for a in options if a not in MODES]
+    if len(flags) > 1 or len(rest) > 1:
+        return None
+    return "index", {
+        "target": rest[0] if rest else None,
+        "mode": MODES[flags[0]] if flags else "capped",
+        "progress": True,
+    }
+
+
+def _request(argv):
+    """The daemon's (op, args) for the command; an exit code instead when it is a usage error or has nothing to ask."""
     if argv and argv[0] == "index" and argv[1:] != ["status"]:
-        flags = [a for a in argv[1:] if a in MODES]
-        rest = [a for a in argv[1:] if a not in MODES]
-        if len(flags) > 1 or len(rest) > 1:
+        request = _index_request(argv[1:])
+        if request is None:
             print("Usage: /session-recall index [--capped|--full] [period|session-id]")
             return 1
-        op, args = (
-            "index",
-            {"target": rest[0] if rest else None, "mode": MODES[flags[0]] if flags else "capped", "progress": True},
-        )
-    elif argv in (["status"], ["index", "status"]):
-        op, args = "status", {}
-    elif argv:
-        op, args = "search", {"query": " ".join(argv), "sid": os.environ.get("CLAUDE_CODE_SESSION_ID")}
-    else:
-        print("session-recall: give a query, or index [period|session-id].")
-        return 0
-    if index_marker().exists():
-        print("session-recall: indexing is off: run /session-recall index on.")
-        return 0
-    if not ipc.ensure(wait=True):
-        print("session-recall: the daemon did not start; see plugin.log in the data folder.")
-        return 1
+        return request
+    if argv in (["status"], ["index", "status"]):
+        return "status", {}
+    if argv:
+        return "search", {"query": " ".join(argv), "sid": os.environ.get("CLAUDE_CODE_SESSION_ID")}
+    print("session-recall: give a query, or index [period|session-id].")
+    return 0
+
+
+def _stream(op, args):
+    """Prints the daemon's replies to `op` as they come and returns the exit code."""
     printed = passed = False
     begin = time.monotonic()
     status = Status(os.environ.get("SESSION_RECALL_INDEX_STATUS", ""))
@@ -119,6 +131,22 @@ def main(argv):
         print(banner, flush=True)
         status.step(banner)
     return code
+
+
+def main(argv):
+    code = _local(argv)
+    if code is not None:
+        return code
+    request = _request(argv)
+    if isinstance(request, int):
+        return request
+    if index_marker().exists():
+        print("session-recall: indexing is off: run /session-recall index on.")
+        return 0
+    if not ipc.ensure(wait=True):
+        print("session-recall: the daemon did not start; see plugin.log in the data folder.")
+        return 1
+    return _stream(*request)
 
 
 if __name__ == "__main__":
