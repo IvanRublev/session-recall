@@ -64,10 +64,13 @@ class StopHookTest(VectorCase):
         self.stop("s1")
         self.stop("s2")
         wait_for(lambda: self.meta_vectors("s1") and self.indexed("s2"))
+        wait_for(
+            lambda: "embedding 0" in self.env.run_skill("status", **FAKE).stdout
+        )  # the job leaves the queue after its store
         out = self.env.run_skill("status", **FAKE)
         self.assertEqual(
             out.stdout.strip(),
-            "sessions indexed: 2, with vectors: 1, summarized: 0\nindexing: on\ninteractive recall: on",
+            "sessions indexed: 2, with vectors: 1, summarized: 0\nindex queue: 2 sessions waiting (embedding 0, summary 2)\nindexing: on\ninteractive recall: on",
         )
 
 

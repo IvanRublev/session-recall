@@ -1,4 +1,6 @@
 import json
+import os
+import signal
 import subprocess
 import time
 import unittest
@@ -47,6 +49,37 @@ class StartTest(DaemonCase):
         wait_for(lambda: old.poll() is not None)
         time.sleep(1)
         self.assertEqual(len(self.daemons()), 1, self.daemons())
+
+
+class ExitTest(DaemonCase):
+    def stop(self, reply):
+        os.kill(reply["pid"], signal.SIGTERM)
+        wait_for(lambda: self.daemons() == [])
+
+    def test_daemon_leaves_a_socket_and_pid_file_that_are_not_its_own(self):
+        reply = self.start()
+        sock, pid = self.env.data / "daemon.sock", self.env.data / "daemon.pid"
+        sock.unlink()
+        sock.write_text("other socket")
+        pid.unlink()
+        pid.write_text("999999")
+        self.stop(reply)
+        self.assertEqual((sock.read_text(), pid.read_text()), ("other socket", "999999"))
+
+    def test_daemon_leaves_a_daemon_json_that_is_not_its_own(self):
+        reply = self.start(SESSION_RECALL_TEST_TCP="1")
+        info = self.env.data / "daemon.json"
+        tmp = self.env.data / "other.tmp"
+        tmp.write_text("other port")
+        os.replace(str(tmp), str(info))
+        self.stop(reply)
+        self.assertEqual(info.read_text(), "other port")
+
+    def test_daemon_removes_its_own_socket_and_pid_file(self):
+        reply = self.start()
+        self.stop(reply)
+        self.assertFalse((self.env.data / "daemon.sock").exists())
+        self.assertFalse((self.env.data / "daemon.pid").exists())
 
 
 class IdleTest(DaemonCase):

@@ -62,7 +62,13 @@ class WrapperTest(HarnessCase):
         read_end, write_end = os.pipe()
         os.close(read_end)
         command = self.env.hook_commands()["SessionStart"][0][0]
-        done = subprocess.run(["/bin/sh", "-c", command], stdout=write_end, stderr=subprocess.PIPE, env=self.env.env())
+        done = subprocess.run(
+            ["/bin/sh", "-c", command],
+            stdin=subprocess.DEVNULL,
+            stdout=write_end,
+            stderr=subprocess.PIPE,
+            env=self.env.env(),
+        )
         os.close(write_end)
         self.assertEqual((done.returncode, done.stderr), (0, b""))
 

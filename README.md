@@ -274,6 +274,7 @@ indexed 4, unchanged 1546, skipped 0
 > /session-recall status
 
 sessions indexed: 1550 (6,638 noninformative skipped), with vectors: 12, summarized: 9
+index queue: 43 sessions waiting (embedding 41, summary 2), about 18 min left
 indexing: on
 interactive recall: on
 ```

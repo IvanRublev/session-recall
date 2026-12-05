@@ -18,6 +18,11 @@ def write_private(path, text):
     os.replace(str(tmp), str(path))
 
 
+def identity(path):
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino
+
+
 class ServingMixin:
     def listen(self):
         root = data_dir()
@@ -26,7 +31,7 @@ class ServingMixin:
             listener.bind(("127.0.0.1", 0))
             self.token = os.urandom(32).hex()
             write_private(root / "daemon.json", json.dumps({"port": listener.getsockname()[1], "token": self.token}))
-            self.files = [root / "daemon.json"]
+            self.files = {root / "daemon.json": identity(root / "daemon.json")}
         else:
             path = ipc.socket_path()
             if path is None:
@@ -42,7 +47,7 @@ class ServingMixin:
             finally:
                 os.umask(old)
             os.chmod(str(path), 0o600)
-            self.files = [path]
+            self.files = {path: identity(path)}
         listener.listen(16)
         listener.settimeout(0.2)
         return listener

@@ -1,13 +1,13 @@
 """Runs every test_*.py file under tests/ in its own process, 8 at a time (`-j N` or SESSION_RECALL_TEST_JOBS for another number).
 
-Each file builds its own temporary folders, so the files do not share state. Prints one line per file; the output of a
-failing file follows. Exit code 1 when any file fails. Usage: python3 tests/run_tests.py [-j N] [test_file.py ...]
+Each file builds its own temporary folders, so the files do not share state. Prints one line per file as soon as
+that file finishes, in completion order; the output of a failing file follows. Exit code 1 when any file fails. Usage: python3 tests/run_tests.py [-j N] [test_file.py ...]
 """
 
 import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -38,7 +38,8 @@ def main(argv):
     names = argv or sorted(p.name for f in FOLDERS for p in f.glob("test_*.py"))
     failed = 0
     with ThreadPoolExecutor(jobs) as pool:
-        for name, code, output in pool.map(run, names):
+        for future in as_completed([pool.submit(run, name) for name in names]):
+            name, code, output = future.result()
             print(
                 "%s %s: %s" % ("ok  " if code == 0 else "FAIL", name, (output.strip().splitlines() or [""])[-1]),
                 flush=True,

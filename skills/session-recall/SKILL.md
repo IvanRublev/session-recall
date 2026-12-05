@@ -1,6 +1,6 @@
 ---
 name: session-recall
-version: 0.1.2
+version: 0.1.3
 description: Search and manage the recall index of earlier Claude Code sessions. Use for /session-recall.
 ---
 

@@ -51,7 +51,7 @@ class RunnerTest(SummaryCase):
         self.assertEqual(tree["session_summary"], "what the session did")
         self.assertEqual(
             self.status().strip(),
-            "sessions indexed: 1, with vectors: 0, summarized: 1\nindexing: on\ninteractive recall: on",
+            "sessions indexed: 1, with vectors: 0, summarized: 1\nindex queue: empty\nindexing: on\ninteractive recall: on",
         )
 
 
@@ -89,7 +89,7 @@ class WaitTest(SummaryCase):
         self.assertEqual(self.env.fake_claude.calls(), [])
         self.assertEqual(
             self.status().strip(),
-            "sessions indexed: 1, with vectors: 0, summarized: 0\nindexing: on\ninteractive recall: on",
+            "sessions indexed: 1, with vectors: 0, summarized: 0\nindex queue: empty\nindexing: on\ninteractive recall: on",
         )
 
     def test_later_turns_summarize_only_the_new_nodes_and_rewrite_the_session_summary_from_the_earlier_one(self):

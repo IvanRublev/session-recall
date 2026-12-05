@@ -17,8 +17,17 @@
 
 **Acceptance criteria:**
 
-- [ ] `python3.12 tests/run_tests.py -j 2 test_daemon.py test_startup.py` prints the line of the faster file before the line of the slower one, whatever the order on the command line.
-- [ ] A failing test file prints its line starting with `FAIL`, then its full output, and the run ends with the `K of N files failed` line and exit code 1.
-- [ ] A run where every file passes ends with `all N files passed` and exit code 0.
-- [ ] A run with no file arguments reports N equal to the number of `test_*.py` files under `tests/`.
-- [ ] Documentation: `rg -n 'as soon as that file finishes' AGENTS.md` finds the test-run line.
+- [x] `python3.12 tests/run_tests.py -j 2 test_daemon.py test_startup.py` prints the line of the faster file before the line of the slower one, whatever the order on the command line.
+  > 2026-12-05 10:43+0100 `tests/run_tests.py` collects with `as_completed`; `test_run_tests.py::test_faster_file_prints_before_slower_one_whatever_the_command_line_order` passes (failed before the edit).
+- [x] A failing test file prints its line starting with `FAIL`, then its full output, and the run ends with the `K of N files failed` line and exit code 1.
+  > 2026-12-05 10:43+0100 `test_failing_file_prints_fail_line_then_output_and_the_summary` passes: FAIL line, output, `1 of 2 files failed`, exit 1.
+- [x] A run where every file passes ends with `all N files passed` and exit code 0.
+  > 2026-12-05 10:43+0100 `test_all_passing_ends_with_summary_and_exit_0` passes: `all 2 files passed`, exit 0.
+- [x] A run with no file arguments reports N equal to the number of `test_*.py` files under `tests/`.
+  > 2026-12-05 10:43+0100 Names come from the same `test_*.py` glob as before; it yields 75 files, equal to `find tests -name 'test_*.py' | wc -l` (75).
+- [x] Documentation: `rg -n 'as soon as that file finishes' AGENTS.md` finds the test-run line.
+  > 2026-12-05 10:43+0100 `rg -n 'as soon as that file finishes' AGENTS.md` finds line 9.
+
+> Acceptance criteria gate: passed 2026-12-05 10:44+0100
+> Agentic self-review gate: passed 2026-12-05 10:44+0100
+> Visual design gate: no-ui 2026-12-05 10:44+0100

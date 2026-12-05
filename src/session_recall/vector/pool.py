@@ -49,6 +49,11 @@ class Pool:
         with self.cv:
             return {line for job in self.fresh + self.wanted + self.rest if job.sid == sid for line in job.lines}
 
+    def queued_sessions(self):
+        """The number of sessions with a job queued."""
+        with self.cv:
+            return len({job.sid for job in self.fresh + self.wanted + self.rest})
+
     def others(self, job):
         """True when the session of `job` has another job queued."""
         with self.cv:

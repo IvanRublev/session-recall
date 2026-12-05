@@ -29,11 +29,23 @@ Running the tests on the dev machine: they need the Python that built the cached
 
 **Acceptance criteria:**
 
-- [ ] With the socket replaced by a regular file and the pid file holding `999999`, a daemon stopped with SIGTERM leaves both files with their content.
-- [ ] A `daemon.json` replaced through `os.replace` survives the exit of a TCP-mode daemon.
-- [ ] A daemon stopped with its own files in place removes its socket and its pid file.
-- [ ] The first two tests fail against the daemon before this change (checked once, by running them before the edit).
-- [ ] A socket file left by a killed daemon still does not block the restart: `test_leftover_socket_file_from_a_killed_daemon_does_not_block_the_restart` passes.
-- [ ] `test_daemon.py` and `test_serving.py` pass under Python 3.12 with stdin closed.
-- [ ] Documentation: `rg -n 'still its own' docs/session-recall-design.md docs/session-recall-spec.md` finds the sentence in both files.
-- [ ] Documentation: `rg -n 'daemon\.pid' docs/session-recall-design.md docs/session-recall-spec.md` finds the pid file in both files.
+- [x] With the socket replaced by a regular file and the pid file holding `999999`, a daemon stopped with SIGTERM leaves both files with their content.
+  > 2026-12-05 10:46+0100 daemon.py exit loop and main unlink only on matching identity/pid text; test_daemon_leaves_a_socket_and_pid_file_that_are_not_its_own passes
+- [x] A `daemon.json` replaced through `os.replace` survives the exit of a TCP-mode daemon.
+  > 2026-12-05 10:46+0100 serving.py records identity after write_private's os.replace; test_daemon_leaves_a_daemon_json_that_is_not_its_own passes in TCP mode
+- [x] A daemon stopped with its own files in place removes its socket and its pid file.
+  > 2026-12-05 10:46+0100 test_daemon_removes_its_own_socket_and_pid_file passes
+- [x] The first two tests fail against the daemon before this change (checked once, by running them before the edit).
+  > 2026-12-05 10:46+0100 the two foreign-file tests failed (files removed) when run before the edit
+- [x] A socket file left by a killed daemon still does not block the restart: `test_leftover_socket_file_from_a_killed_daemon_does_not_block_the_restart` passes.
+  > 2026-12-05 10:46+0100 test_leftover_socket_file_from_a_killed_daemon_does_not_block_the_restart passes; stale-socket unlink before bind unchanged
+- [x] `test_daemon.py` and `test_serving.py` pass under Python 3.12 with stdin closed.
+  > 2026-12-05 10:46+0100 python3.12 tests/run_tests.py test_daemon.py and test_serving.py pass with stdin closed
+- [x] Documentation: `rg -n 'still its own' docs/session-recall-design.md docs/session-recall-spec.md` finds the sentence in both files.
+  > 2026-12-05 10:46+0100 design section 8 and spec Daemon bullet carry 'still its own' sentence
+- [x] Documentation: `rg -n 'daemon\.pid' docs/session-recall-design.md docs/session-recall-spec.md` finds the pid file in both files.
+  > 2026-12-05 10:46+0100 the same sentence names daemon.pid in both docs
+
+> Acceptance criteria gate: passed 2026-12-05 10:46+0100
+> Agentic self-review gate: passed 2026-12-05 10:46+0100
+> Visual design gate: no-ui 2026-12-05 10:46+0100

@@ -16,7 +16,7 @@ from . import indexing, ipc, recall_log, status, workers
 from .embedding import EmbeddingMixin
 from .indexing import IndexingMixin
 from .recalling import RecallMixin
-from .serving import ServingMixin
+from .serving import ServingMixin, identity
 from .startup import acquire_lock, recover
 from .summarizing import SummaryMixin
 from .sweeping import SweepMixin
@@ -82,7 +82,7 @@ class Daemon(ServingMixin, IndexingMixin, EmbeddingMixin, RecallMixin, SummaryMi
             self.last_query = time.monotonic()
 
     def status(self):
-        return status.report()
+        return status.report(self)
 
     def index_range(self, period, full, send):
         """Indexes the sessions last written in `period` (all when None), newest first, and returns the summary line.
@@ -131,10 +131,11 @@ class Daemon(ServingMixin, IndexingMixin, EmbeddingMixin, RecallMixin, SummaryMi
                 self.threads = [t for t in self.threads if t.is_alive()] + [thread]
         finally:
             listener.close()
-            for path in self.files:
+            for path, made in self.files.items():
                 try:
-                    path.unlink()
-                except FileNotFoundError:
+                    if identity(path) == made:  # a file another daemon put at the path stays
+                        path.unlink()
+                except OSError:
                     pass
             for (
                 thread
@@ -150,7 +151,11 @@ def main():
     pid = data_dir() / "daemon.pid"
     pid.write_text(str(os.getpid()))
     Daemon().run()
-    pid.unlink()
+    try:
+        if pid.read_text() == str(os.getpid()):  # a pid file another daemon wrote stays
+            pid.unlink()
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":
