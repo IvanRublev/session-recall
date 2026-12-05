@@ -25,3 +25,6 @@
 - [x] [23](issues/23-daemon-start-prunes-keyword-index-in-session-time.md) Daemon start prunes the keyword index in time that grows with sessions, not messages
 - [x] [24](issues/24-sweep-cost-follows-files-not-sessions-times-projects.md) The sweep's cost follows the number of JSONL files, not sessions times project folders
 - [x] [25](issues/25-daemon-start-prunes-vectors-in-session-time.md) Daemon start prunes the vector segments without loading their ids
+- [ ] [26](issues/26-test-runner-prints-each-file-as-it-finishes.md) Test runner prints each file's result as it finishes
+- [ ] [27](issues/27-status-shows-index-queue-and-time-left.md) Status shows the index queue and an estimated time until it is empty
+- [ ] [28](issues/28-daemon-exit-removes-only-its-own-files.md) Daemon exit removes only the files it created
